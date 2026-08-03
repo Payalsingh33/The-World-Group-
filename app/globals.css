@@ -1,0 +1,127 @@
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600&family=Inter:wght@300;400;500;600;700&family=Great+Vibes&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+        --background: 0 0% 100%;
+        --foreground: 213 61% 12%;
+        --card: 0 0% 100%;
+        --card-foreground: 213 61% 12%;
+        --popover: 0 0% 100%;
+        --popover-foreground: 213 61% 12%;
+        --primary: 213 71% 11%;
+        --primary-foreground: 0 0% 100%;
+        --secondary: 220 20% 97%;
+        --secondary-foreground: 213 71% 11%;
+        --muted: 220 20% 97%;
+        --muted-foreground: 215 16% 47%;
+        --accent: 46 65% 52%;
+        --accent-foreground: 213 71% 11%;
+        --destructive: 0 84.2% 60.2%;
+        --destructive-foreground: 0 0% 100%;
+        --border: 214 25% 91%;
+        --input: 214 25% 91%;
+        --ring: 46 65% 52%;
+        --chart-1: 213 71% 11%;
+        --chart-2: 211 71% 24%;
+        --chart-3: 46 65% 52%;
+        --chart-4: 200 30% 60%;
+        --chart-5: 160 40% 45%;
+        --radius: 0.75rem;
+        --font-signature: 'Great Vibes';
+        --sidebar-background: 0 0% 98%;
+        --sidebar-foreground: 240 5.3% 26.1%;
+        --sidebar-primary: 240 5.9% 10%;
+        --sidebar-primary-foreground: 0 0% 98%;
+        --sidebar-accent: 240 4.8% 95.9%;
+        --sidebar-accent-foreground: 240 5.9% 10%;
+        --sidebar-border: 220 13% 91%;
+        --sidebar-ring: 217.2 91.2% 59.8%;
+    }
+  .dark {
+        --background: 213 71% 11%;
+        --foreground: 0 0% 100%;
+        --card: 213 61% 14%;
+        --card-foreground: 0 0% 100%;
+        --popover: 213 61% 14%;
+        --popover-foreground: 0 0% 100%;
+        --primary: 0 0% 100%;
+        --primary-foreground: 213 71% 11%;
+        --secondary: 211 50% 20%;
+        --secondary-foreground: 0 0% 100%;
+        --muted: 211 40% 20%;
+        --muted-foreground: 214 20% 70%;
+        --accent: 46 65% 52%;
+        --accent-foreground: 213 71% 11%;
+        --destructive: 0 62.8% 45%;
+        --destructive-foreground: 0 0% 100%;
+        --border: 211 35% 22%;
+        --input: 211 35% 22%;
+        --ring: 46 65% 52%;
+        --chart-1: 46 65% 52%;
+        --chart-2: 211 71% 44%;
+        --chart-3: 200 40% 70%;
+        --chart-4: 160 40% 55%;
+        --chart-5: 30 60% 60%;
+        --sidebar-background: 213 71% 11%;
+        --sidebar-foreground: 0 0% 98%;
+        --sidebar-primary: 46 65% 52%;
+        --sidebar-primary-foreground: 213 71% 11%;
+        --sidebar-accent: 211 50% 20%;
+        --sidebar-accent-foreground: 0 0% 98%;
+        --sidebar-border: 211 35% 22%;
+        --sidebar-ring: 46 65% 52%;
+    }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+    }
+  html {
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    }
+  body {
+    @apply bg-background text-foreground font-sans;
+    }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+}
+
+::selection {
+  background: #d4af37;
+  color: #081b33;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+}
+::-webkit-scrollbar-track {
+  background: #f7f8fa;
+}
+.dark ::-webkit-scrollbar-track {
+  background: #081b33;
+}
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #123c69, #081b33);
+  border-radius: 999px;
+}
+.dark ::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #d4af37, #123c69);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}
