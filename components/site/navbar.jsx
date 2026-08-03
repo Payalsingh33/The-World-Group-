@@ -31,9 +31,13 @@ const ICONS = { Mountain, Building2, Hotel, Briefcase, Wind, Home, Cpu, HeartPul
 export function Logo({ tone = 'light' }) {
   return (
     <a href="#home" className="group flex items-center gap-3" aria-label="The World Group home">
-      <span className="relative grid h-11 w-11 place-items-center overflow-hidden rounded-xl bg-gradient-to-br from-gold via-[#e8cf7a] to-[#b3902a] shadow-[0_8px_24px_-10px_rgba(212,175,55,0.9)]">
-        <Globe2 className="h-5 w-5 text-navy" strokeWidth={1.7} />
-        <span className="absolute inset-0 -translate-x-full bg-white/40 transition-transform duration-700 group-hover:translate-x-full" />
+      <span className="relative grid h-14 w-14 place-items-center">
+        <span className="absolute inset-0 rounded-full bg-gold/20 blur-xl opacity-0 transition-opacity duration-700 group-hover:opacity-100" />
+        <img
+          src="/logo-crown.webp"
+          alt="The World Group crown emblem"
+          className="relative h-[52px] w-[52px] object-contain drop-shadow-[0_4px_14px_rgba(212,175,55,0.45)] transition-transform duration-700 group-hover:-translate-y-0.5 group-hover:scale-105"
+        />
       </span>
       <span className="leading-none">
         <span

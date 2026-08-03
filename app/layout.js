@@ -33,6 +33,7 @@ export const metadata = {
     description: 'A multinational conglomerate building institutions that endure. Est. 1978.',
   },
   robots: { index: true, follow: true },
+  icons: { icon: '/logo-crown.webp', shortcut: '/logo-crown.webp', apple: '/logo-crown.webp' },
 }
 
 export const viewport = {
