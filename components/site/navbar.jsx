@@ -19,6 +19,9 @@ import {
   Home,
   Cpu,
   HeartPulse,
+  ShieldCheck,
+  TrendingUp,
+  Newspaper,
 } from 'lucide-react'
 import { useTheme } from 'next-themes'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
@@ -27,6 +30,19 @@ import { GoldButton, Magnetic } from './primitives'
 import { cn } from '@/lib/utils'
 
 const ICONS = { Mountain, Building2, Hotel, Briefcase, Wind, Home, Cpu, HeartPulse }
+
+const UTILITY_LINKS = [
+  { label: 'Investor Relations', href: '#companies', icon: TrendingUp },
+  { label: 'Newsroom', href: '#news', icon: Newspaper },
+  { label: 'Global Presence', href: '#presence', icon: Globe2 },
+]
+
+const LANGS = [
+  { code: 'EN', label: 'English' },
+  { code: 'FR', label: 'Français' },
+  { code: 'AR', label: 'العربية' },
+  { code: 'JA', label: '日本語' },
+]
 
 export function Logo({ tone = 'light' }) {
   return (
@@ -181,6 +197,8 @@ export default function Navbar() {
   const [mega, setMega] = useState(false)
   const [mobile, setMobile] = useState(false)
   const [search, setSearch] = useState(false)
+  const [langOpen, setLangOpen] = useState(false)
+  const [lang, setLang] = useState('EN')
   const { theme, setTheme } = useTheme()
   const [mounted, setMounted] = useState(false)
 
@@ -203,7 +221,86 @@ export default function Navbar() {
           : 'border-b border-transparent bg-transparent py-4'
       )}
     >
-      <nav className="mx-auto flex max-w-[1400px] items-center justify-between px-6">
+      {/* Thin utility bar (top of hero only, collapses on scroll) */}
+      <AnimatePresence initial={false}>
+        {!solid && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+            className="relative hidden overflow-hidden md:block"
+          >
+            <div className="mx-auto flex max-w-[1400px] items-center justify-between px-6 pb-3">
+              <div className="flex items-center gap-3 text-[10.5px] font-medium uppercase tracking-[0.24em] text-white/45">
+                <ShieldCheck className="h-3.5 w-3.5 text-gold/80" />
+                <span>Fortune Global 500 · Est. 1978</span>
+              </div>
+
+              <div className="flex items-center gap-5 text-[10.5px] font-medium uppercase tracking-[0.22em]">
+                {UTILITY_LINKS.map((u, i) => (
+                  <div key={u.label} className="flex items-center gap-5">
+                    {i > 0 && <span className="h-3 w-px bg-white/15" />}
+                    <a
+                      href={u.href}
+                      className="flex items-center gap-1.5 text-white/50 transition-colors duration-300 hover:text-gold"
+                    >
+                      <u.icon className="h-3 w-3" />
+                      {u.label}
+                    </a>
+                  </div>
+                ))}
+
+                <span className="h-3 w-px bg-white/15" />
+
+                <div className="relative" onMouseLeave={() => setLangOpen(false)}>
+                  <button
+                    onMouseEnter={() => setLangOpen(true)}
+                    onClick={() => setLangOpen((v) => !v)}
+                    className="flex items-center gap-1.5 text-white/50 transition-colors duration-300 hover:text-gold"
+                  >
+                    <Globe2 className="h-3 w-3" />
+                    {lang}
+                    <ChevronDown className="h-3 w-3 opacity-70" />
+                  </button>
+                  <AnimatePresence>
+                    {langOpen && (
+                      <motion.div
+                        initial={{ opacity: 0, y: -6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -6 }}
+                        transition={{ duration: 0.25 }}
+                        className="absolute right-0 top-full z-10 mt-2 w-32 overflow-hidden rounded-xl border border-white/12 bg-navy/90 py-1 backdrop-blur-xl"
+                      >
+                        {LANGS.map((l) => (
+                          <button
+                            key={l.code}
+                            onClick={() => {
+                              setLang(l.code)
+                              setLangOpen(false)
+                            }}
+                            className={cn(
+                              'block w-full px-4 py-2 text-left text-[10.5px] uppercase tracking-[0.18em] transition-colors',
+                              lang === l.code ? 'text-gold' : 'text-white/55 hover:text-white'
+                            )}
+                          >
+                            {l.label}
+                          </button>
+                        ))}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              </div>
+            </div>
+            <div className="mx-auto max-w-[1400px] px-6">
+              <div className="h-px w-full bg-gradient-to-r from-transparent via-gold/45 to-transparent" />
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <nav className="mx-auto flex max-w-[1400px] items-center justify-between px-6 pt-3 md:pt-4">
         <Logo tone="light" />
 
         <ul className="hidden items-center gap-1 lg:flex">
