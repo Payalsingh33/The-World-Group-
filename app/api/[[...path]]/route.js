@@ -139,6 +139,17 @@ export async function POST(request, ctx) {
       return json({ ok: true, id: doc.id, message: 'Subscribed' }, 201)
     }
 
+    // Re-seed content collections from lib/site-data.js (useful after editing content/images locally)
+    if (path === 'reseed') {
+      await Promise.all([
+        db.collection('companies').deleteMany({}),
+        db.collection('news').deleteMany({}),
+        db.collection('positions').deleteMany({}),
+      ])
+      await ensureSeed(db)
+      return json({ ok: true, message: 'Content re-seeded from lib/site-data.js' })
+    }
+
     return json({ error: `Unknown route: /api/${path}` }, 404)
   } catch (err) {
     return json({ error: err.message || 'Internal error' }, 500)
