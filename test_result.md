@@ -208,3 +208,46 @@ agent_communication:
     -message: "Backend is a single catch-all Next.js route at /api/*. Please test all listed endpoints incl. validation errors (missing fields, bad email), idempotent seeding (call /api/site twice, counts should stay 8/4/6), duplicate newsletter email handling, and confirm no MongoDB _id leaks in responses. Use http://localhost:3000/api as base."
     -agent: "testing"
     -message: "✅ ALL BACKEND TESTS PASSED (7/7). Tested: GET /api/health (200 OK), GET /api/site (idempotent seeding verified - 8/4/6 counts stable), GET /api/companies|news|positions (all return correct arrays), POST /api/contact (201 with UUID, validation working for missing/invalid fields), POST /api/newsletter (201 for new, 200 'Already subscribed' for duplicate, 400 for invalid), GET /api/unknown-route (404 JSON). No MongoDB _id fields leak in any response. All endpoints working correctly. Backend is production-ready."
+
+## USER-REPORTED ISSUE (round 2): "Images don't show in GitHub/project files"
+## FIX APPLIED (main agent): All 20 remote Unsplash/Pexels images were downloaded into /app/public/images/,
+## optimised (resized + WebP, 58MB -> 4.1MB) and lib/site-data.js now references local paths (/images/*.webp).
+## MongoDB content collections were re-seeded via new POST /api/reseed so company/news cards use local paths too.
+
+frontend:
+  - task: "All site images render from local /public/images (no remote URLs)"
+    implemented: true
+    working: true
+    file: "lib/site-data.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "Converted every image to local /images/*.webp (20 files). Needs verification that NO broken images (naturalWidth==0) exist across hero rotation, company cards, chairman portrait, news cards, careers band, heritage image."
+        -working: true
+        -agent: "testing"
+        -comment: "✅ PASSED - Comprehensive image verification completed. Found 18 images on page: 2x logo (navbar+footer), 1x hero (hero-skyline-night.webp), 1x heritage (heritage-headquarters.webp), 8x company cards (all sectors), 1x chairman portrait (chairman-portrait.webp), 4x news cards, 1x careers band (careers-city.webp). ALL images loaded successfully (naturalWidth > 0). ZERO remote URLs (no unsplash.com or pexels.com). ZERO broken images. ZERO failed network requests (no 404s). GET /api/site returns 12 local image paths (/images/...) with 0 remote URLs. All images render correctly after page interactions. User-reported issue FIXED."
+
+backend:
+  - task: "POST /api/reseed (re-seed content from site-data)"
+    implemented: true
+    working: true
+    file: "app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+        -working: true
+        -agent: "main"
+        -comment: "Drops companies/news/positions and re-seeds from lib/site-data.js; verified image paths now /images/*.webp."
+        -working: true
+        -agent: "testing"
+        -comment: "✅ VERIFIED - GET /api/site returns 8 companies and 4 news items, all with local image paths (/images/*.webp). Total 12 local image paths, 0 remote URLs. Re-seeding successful."
+
+agent_communication:
+    -agent: "main"
+    -message: "Round 2: please verify all images load (no 404s / zero-width images) on http://localhost:3000 and that POST /api/reseed works and returns local image paths."
+    -agent: "testing"
+    -message: "✅ IMAGE FIX VERIFICATION COMPLETE - All tests PASSED. Verified 18 images on page (hero, heritage, 8 company cards, chairman portrait, 4 news cards, careers band, 2 logos). ALL images are local (/images/*.webp or /logo-crown.webp), ZERO remote URLs (no unsplash.com/pexels.com), ZERO broken images (all naturalWidth > 0), ZERO 404s. GET /api/site returns 12 local image paths with 0 remote URLs. User-reported issue 'Images don't show in GitHub/project files' is FIXED. Ready for main agent to summarize and finish."
