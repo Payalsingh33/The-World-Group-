@@ -47,21 +47,28 @@ const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'imag
 const DOC_TYPES = ['application/pdf']
 const MAX_IMAGE = 15 * 1024 * 1024
 const MAX_DOC = 10 * 1024 * 1024
+const MAX_CHUNKED = 200 * 1024 * 1024 // chunked uploads: large media allowed (200MB)
 const CATEGORIES = ['news', 'portfolio', 'hero', 'people', 'resumes', 'general']
 
 function bucketFor(db) {
   return new GridFSBucket(db, { bucketName: 'media' })
 }
 
-function validateFile(category, contentType, size) {
-  if (!CATEGORIES.includes(category)) throw new Error('Invalid category')
+function badRequest(message) {
+  const err = new Error(message)
+  err.status = 400
+  return err
+}
+
+function validateFile(category, contentType, size, { chunked = false } = {}) {
+  if (!CATEGORIES.includes(category)) throw badRequest('Invalid category')
   const isResume = category === 'resumes'
   const allowed = isResume ? DOC_TYPES : IMAGE_TYPES
   if (!allowed.includes(contentType)) {
-    throw new Error(`Unsupported file type: ${contentType || 'unknown'}`)
+    throw badRequest(`Unsupported file type: ${contentType || 'unknown'}`)
   }
-  const max = isResume ? MAX_DOC : MAX_IMAGE
-  if (!size || size > max) throw new Error(`File too large (max ${Math.round(max / 1048576)}MB)`)
+  const max = isResume ? MAX_DOC : chunked ? MAX_CHUNKED : MAX_IMAGE
+  if (!size || size > max) throw badRequest(`File too large (max ${Math.round(max / 1048576)}MB)`)
 }
 
 function safeName(name) {
@@ -177,7 +184,7 @@ export async function GET(request, ctx) {
 
     return json({ error: `Unknown route: /api/${path}` }, 404)
   } catch (err) {
-    return json({ error: err.message || 'Internal error' }, 500)
+    return json({ error: err.message || 'Internal error' }, err.status || 500)
   }
 }
 
@@ -255,7 +262,7 @@ export async function POST(request, ctx) {
       if (!chunk || typeof chunk === 'string' || !uploadId || Number.isNaN(index) || !total) {
         return json({ error: 'chunk, uploadId, index and total are required' }, 400)
       }
-      validateFile(category, contentType, size)
+      validateFile(category, contentType, size, { chunked: true })
 
       const buf = Buffer.from(await chunk.arrayBuffer())
       await db.collection('upload_chunks').updateOne(
@@ -337,7 +344,7 @@ export async function POST(request, ctx) {
 
     return json({ error: `Unknown route: /api/${path}` }, 404)
   } catch (err) {
-    return json({ error: err.message || 'Internal error' }, 500)
+    return json({ error: err.message || 'Internal error' }, err.status || 500)
   }
 }
 
@@ -362,7 +369,7 @@ export async function DELETE(request, ctx) {
     }
     return json({ error: `Unknown route: /api/${path}` }, 404)
   } catch (err) {
-    return json({ error: err.message || 'Internal error' }, 500)
+    return json({ error: err.message || 'Internal error' }, err.status || 500)
   }
 }
 

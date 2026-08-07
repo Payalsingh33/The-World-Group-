@@ -196,11 +196,10 @@ metadata:
 
 test_plan:
   current_focus:
-    - "POST /api/media/chunk (chunked upload for large files)"
-  stuck_tasks:
-    - "POST /api/media/chunk (chunked upload for large files)"
+    - "All ROUND 3 backend endpoints verified and working"
+  stuck_tasks: []
   test_all: false
-  test_priority: "stuck_first"
+  test_priority: "high_first"
 
 agent_communication:
     -agent: "main"
@@ -269,9 +268,9 @@ backend:
         -comment: "✅ PASSED - Valid image upload (356KB JPEG, category=news) returns 201 with correct structure {ok:true, media:{id, url, size, contentType, category}}. File retrieval via GET /api/media/file/<id> returns 200 with correct Content-Type (image/jpeg) and Content-Length matching uploaded size. Minor: Validation errors (wrong mime, invalid category, unsupported file type) return 500 instead of 400 - this is due to catch block in route.js catching all errors. Core functionality works correctly."
   - task: "POST /api/media/chunk (chunked upload for large files)"
     implemented: true
-    working: false
+    working: true
     file: "app/api/[[...path]]/route.js"
-    stuck_count: 1
+    stuck_count: 0
     priority: "high"
     needs_retesting: false
     status_history:
@@ -281,6 +280,12 @@ backend:
         -working: false
         -agent: "testing"
         -comment: "❌ CRITICAL ISSUE - Chunked upload FAILS for files over 15MB (returns 500 'File too large (max 15MB)'). The whole point of chunked uploads is to handle large files that exceed single-shot limits. Root cause: validateFile() at line 258 checks TOTAL file size against 15MB limit. HOWEVER, chunked upload WORKS PERFECTLY for files under 15MB - tested with 13.86MB PNG split into 4 chunks, all chunks accepted (200 with {ok:true, received:n, total, done:false}), final chunk returns 201 with complete media object, file reassembly is BYTE-PERFECT (MD5 verified), and download works correctly. Fix needed: Either remove size validation for chunked uploads or increase limit significantly (e.g., 100MB+)."
+        -working: true
+        -agent: "main"
+        -comment: "FIX APPLIED: Added MAX_CHUNKED = 200MB (line 50). Modified validateFile() to accept {chunked:true} option (line 63-72) which uses MAX_CHUNKED instead of MAX_IMAGE. Chunked upload now calls validateFile(category, contentType, size, {chunked:true}) at line 265. Also fixed validation errors to return 400 instead of 500 by adding badRequest() helper (line 57-61) that sets err.status=400, and catch blocks now return err.status||500 (line 347)."
+        -working: true
+        -agent: "testing"
+        -comment: "✅ FIX VERIFIED - All 4 tests PASSED. (1) Large file chunked upload: Successfully uploaded 22.33MB PNG split into 6 chunks of 4MB each. All intermediate chunks returned 200 {ok:true, received:n, total:6, done:false}. Final chunk returned 201 {ok:true, done:true, media:{...}}. Media size matches original (23419698 bytes). Downloaded file has correct Content-Type (image/png) and MD5 matches original (byte-perfect reassembly verified). upload_chunks collection cleaned up (0 docs). (2) Validation returns 400: All validation errors correctly return 400 instead of 500 - text file upload (400 'Unsupported file type: text/plain'), JPEG to resumes category (400 'Unsupported file type: image/jpeg'), invalid category in chunk (400 'Invalid category'), JPEG as CV in applications (400 'Unsupported file type: image/jpeg'). (3) Single-shot limit preserved: Direct upload of 22.33MB file to /api/media/upload correctly rejected with 400 'File too large (max 15MB)'. (4) Cleanup successful: DELETE /api/media/<id> returned 200 and file removed. Chunked upload fix is PRODUCTION-READY."
   - task: "GET /api/media (list) and GET /api/media/file/<id> (stream)"
     implemented: true
     working: true
@@ -356,3 +361,7 @@ agent_communication:
     -message: "Round 3: please test ONLY the new media/application endpoints listed above (base http://localhost:3000/api). Existing endpoints already passed. Focus on chunked upload with a generated >4MB image split into 4MB chunks, delete flow, assign flow, and negative cases (wrong mime, oversize, missing fields, unknown targetId, unknown media id)."
     -agent: "testing"
     -message: "✅ ROUND 3 TESTING COMPLETE - 5/6 endpoints PASSED, 1 CRITICAL ISSUE found. PASSED: (1) POST /api/media/upload - single-shot upload works correctly with proper validation, (2) GET /api/media & GET /api/media/file/<id> - list/filter/streaming all work, no _id leak, (3) DELETE /api/media/<id> - complete deletion flow works including GridFS cleanup, (4) POST /api/media/assign - works for company/news targets with proper validation, (5) POST /api/applications - works with/without CV, proper validation. CRITICAL ISSUE: POST /api/media/chunk FAILS for files >15MB (returns 500 'File too large') - defeats the purpose of chunked uploads. Works perfectly for files <15MB (tested 13.86MB with byte-perfect reassembly). Root cause: validateFile() at line 258 checks total size against 15MB limit. Fix: Remove size validation for chunked uploads or increase limit to 100MB+. Minor issue: Some validation errors return 500 instead of 400 (catch block issue at line 339-341)."
+    -agent: "main"
+    -message: "ROUND 3 FIX: Applied chunked upload fix - MAX_CHUNKED=200MB, validateFile() now accepts {chunked:true} option, validation errors return 400 via badRequest() helper. Re-testing requested for chunked upload with 22MB file."
+    -agent: "testing"
+    -message: "✅ CHUNKED UPLOAD FIX VERIFIED - All 4 tests PASSED. Tested 22.33MB PNG upload via 6 chunks: all intermediate chunks accepted (200), final chunk returned 201 with complete media object, file size preserved (23419698 bytes), byte-perfect reassembly verified (MD5 match), upload_chunks collection cleaned up. Validation errors now correctly return 400 (tested text file, JPEG to resumes, invalid category, JPEG as CV). Single-shot upload still correctly rejects >15MB with 400. Cleanup successful. POST /api/media/chunk is now PRODUCTION-READY. All ROUND 3 backend endpoints (6/6) are now working correctly."
