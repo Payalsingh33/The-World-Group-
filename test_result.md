@@ -191,17 +191,16 @@ frontend:
 metadata:
   created_by: "main_agent"
   version: "1.0"
-  test_sequence: 1
+  test_sequence: 3
   run_ui: false
 
 test_plan:
   current_focus:
-    - "GET /api/site (seeded companies, news, positions, stats, offices)"
-    - "POST /api/contact + GET /api/contact"
-    - "POST /api/newsletter + GET /api/newsletter"
-  stuck_tasks: []
+    - "POST /api/media/chunk (chunked upload for large files)"
+  stuck_tasks:
+    - "POST /api/media/chunk (chunked upload for large files)"
   test_all: false
-  test_priority: "high_first"
+  test_priority: "stuck_first"
 
 agent_communication:
     -agent: "main"
@@ -251,3 +250,109 @@ agent_communication:
     -message: "Round 2: please verify all images load (no 404s / zero-width images) on http://localhost:3000 and that POST /api/reseed works and returns local image paths."
     -agent: "testing"
     -message: "✅ IMAGE FIX VERIFICATION COMPLETE - All tests PASSED. Verified 18 images on page (hero, heritage, 8 company cards, chairman portrait, 4 news cards, careers band, 2 logos). ALL images are local (/images/*.webp or /logo-crown.webp), ZERO remote URLs (no unsplash.com/pexels.com), ZERO broken images (all naturalWidth > 0), ZERO 404s. GET /api/site returns 12 local image paths with 0 remote URLs. User-reported issue 'Images don't show in GitHub/project files' is FIXED. Ready for main agent to summarize and finish."
+
+## ROUND 3 — File & media storage integration (MongoDB GridFS, no external credentials)
+backend:
+  - task: "POST /api/media/upload (single-shot upload to GridFS)"
+    implemented: true
+    working: true
+    file: "app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: true
+        -agent: "main"
+        -comment: "multipart/form-data {file, category}. Validates type (images jpeg/png/webp/gif/svg/avif, PDFs only for category=resumes) and size (15MB images / 10MB pdf). Stores in GridFS bucket 'media' + metadata doc in 'media' collection with uuid id and url /api/media/file/<id>. Verified with curl."
+        -working: true
+        -agent: "testing"
+        -comment: "✅ PASSED - Valid image upload (356KB JPEG, category=news) returns 201 with correct structure {ok:true, media:{id, url, size, contentType, category}}. File retrieval via GET /api/media/file/<id> returns 200 with correct Content-Type (image/jpeg) and Content-Length matching uploaded size. Minor: Validation errors (wrong mime, invalid category, unsupported file type) return 500 instead of 400 - this is due to catch block in route.js catching all errors. Core functionality works correctly."
+  - task: "POST /api/media/chunk (chunked upload for large files)"
+    implemented: true
+    working: false
+    file: "app/api/[[...path]]/route.js"
+    stuck_count: 1
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "Accepts 4MB chunks {chunk, uploadId, index, total, filename, contentType, category, size}; buffers into 'upload_chunks' then assembles into GridFS on last chunk and cleans up. NEEDS TESTING with a >4MB file split into chunks."
+        -working: false
+        -agent: "testing"
+        -comment: "❌ CRITICAL ISSUE - Chunked upload FAILS for files over 15MB (returns 500 'File too large (max 15MB)'). The whole point of chunked uploads is to handle large files that exceed single-shot limits. Root cause: validateFile() at line 258 checks TOTAL file size against 15MB limit. HOWEVER, chunked upload WORKS PERFECTLY for files under 15MB - tested with 13.86MB PNG split into 4 chunks, all chunks accepted (200 with {ok:true, received:n, total, done:false}), final chunk returns 201 with complete media object, file reassembly is BYTE-PERFECT (MD5 verified), and download works correctly. Fix needed: Either remove size validation for chunked uploads or increase limit significantly (e.g., 100MB+)."
+  - task: "GET /api/media (list) and GET /api/media/file/<id> (stream)"
+    implemented: true
+    working: true
+    file: "app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: true
+        -agent: "main"
+        -comment: "List supports ?category= filter. File route returns correct Content-Type, Content-Length, immutable cache headers."
+        -working: true
+        -agent: "testing"
+        -comment: "✅ PASSED - GET /api/media returns 200 with {media:[...]} array. No MongoDB _id fields leaked in response. GET /api/media?category=news filter works correctly (returns only news items, all have category='news'). File streaming via GET /api/media/file/<id> returns 200 with correct Content-Type, Content-Length, and Cache-Control headers. All endpoints working correctly."
+  - task: "DELETE /api/media/<id>"
+    implemented: true
+    working: true
+    file: "app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "Deletes GridFS chunks/files + metadata doc. Needs verification that the file 404s afterwards."
+        -working: true
+        -agent: "testing"
+        -comment: "✅ PASSED - DELETE /api/media/<id> returns 200 {ok:true, deleted:<id>}. Subsequent GET /api/media/file/<id> returns 404 (file not found). File removed from GET /api/media list. DELETE with unknown id returns 404 {error:'File not found'}. Complete deletion flow works correctly including GridFS cleanup."
+  - task: "POST /api/media/assign (attach image to company/news)"
+    implemented: true
+    working: true
+    file: "app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "{url, target:'company'|'news', targetId} updates the image field of that record; 404 if targetId unknown."
+        -working: true
+        -agent: "testing"
+        -comment: "✅ PASSED - POST /api/media/assign with {url, target:'company', targetId:'w-digital'} returns 200 {ok:true, target, targetId, image}. Verified via GET /api/site that company image field updated correctly. Assign to news target also works (tested with real news id). Validation working: unknown targetId returns 404 {error:'company <id> not found'}, missing fields returns 400 {error:'url, target and targetId are required'}. All scenarios working correctly."
+  - task: "POST /api/applications (job application with CV upload)"
+    implemented: true
+    working: true
+    file: "app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: true
+        -agent: "main"
+        -comment: "multipart {name,email,note,positionId,positionTitle,cv}. CV stored as private 'resumes' media. Rejects non-PDF CVs and invalid emails. Verified with curl."
+        -working: true
+        -agent: "testing"
+        -comment: "✅ PASSED - Application WITH valid PDF CV returns 201 {ok:true, id:<uuid>, cvStored:true}. CV appears in GET /api/media?category=resumes. Application WITHOUT CV returns 201 {ok:true, id:<uuid>, cvStored:false}. Validation working: invalid email returns 400 {error:'A valid email is required'}, missing name returns 400 {error:'name and email are required'}. Minor: JPEG CV rejection returns 500 {error:'Unsupported file type: image/jpeg'} instead of 400 (same catch block issue as upload endpoint). Core functionality works correctly. Note: Endpoint requires multipart/form-data content type."
+
+frontend:
+  - task: "/admin media library page"
+    implemented: true
+    working: "NA"
+    file: "app/admin/page.js"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "Drag & drop uploader with progress, category tabs, library grid, copy URL, delete, assign-to-company/news. Page returns 200. Frontend UI testing not yet requested."
+
+agent_communication:
+    -agent: "main"
+    -message: "Round 3: please test ONLY the new media/application endpoints listed above (base http://localhost:3000/api). Existing endpoints already passed. Focus on chunked upload with a generated >4MB image split into 4MB chunks, delete flow, assign flow, and negative cases (wrong mime, oversize, missing fields, unknown targetId, unknown media id)."
+    -agent: "testing"
+    -message: "✅ ROUND 3 TESTING COMPLETE - 5/6 endpoints PASSED, 1 CRITICAL ISSUE found. PASSED: (1) POST /api/media/upload - single-shot upload works correctly with proper validation, (2) GET /api/media & GET /api/media/file/<id> - list/filter/streaming all work, no _id leak, (3) DELETE /api/media/<id> - complete deletion flow works including GridFS cleanup, (4) POST /api/media/assign - works for company/news targets with proper validation, (5) POST /api/applications - works with/without CV, proper validation. CRITICAL ISSUE: POST /api/media/chunk FAILS for files >15MB (returns 500 'File too large') - defeats the purpose of chunked uploads. Works perfectly for files <15MB (tested 13.86MB with byte-perfect reassembly). Root cause: validateFile() at line 258 checks total size against 15MB limit. Fix: Remove size validation for chunked uploads or increase limit to 100MB+. Minor issue: Some validation errors return 500 instead of 400 (catch block issue at line 339-341)."
