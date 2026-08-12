@@ -140,7 +140,7 @@ const Admin = () => {
       <header className="border-b border-navy/10 bg-navy">
         <div className="mx-auto flex max-w-[1400px] flex-wrap items-center justify-between gap-4 px-6 py-6">
           <div className="flex items-center gap-4">
-            <img src="/logo-crown.webp" alt="" className="h-10 w-10 object-contain" />
+            <img src="/images/logo-crown.webp" alt="" className="h-10 w-10 object-contain" />
             <div>
               <div className="font-display text-lg tracking-[0.2em] text-white">MEDIA LIBRARY</div>
               <div className="text-[10px] uppercase tracking-[0.32em] text-gold">The World Group · Admin</div>

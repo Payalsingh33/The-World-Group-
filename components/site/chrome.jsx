@@ -25,7 +25,7 @@ export function Preloader() {
             className="text-center"
           >
             <img
-              src="/logo-crown.webp"
+              src="/images/logo-crown.webp"
               alt="The World Group crown emblem"
               className="mx-auto mb-6 h-14 w-14 object-contain drop-shadow-[0_6px_20px_rgba(212,175,55,0.5)]"
             />

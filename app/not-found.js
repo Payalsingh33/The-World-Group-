@@ -7,7 +7,7 @@ export default function NotFound() {
     <main className="relative grid min-h-screen place-items-center overflow-hidden bg-navy px-6 text-center">
       <div className="absolute inset-0 bg-[radial-gradient(90%_70%_at_50%_0%,rgba(18,60,105,0.65),transparent_65%)]" />
       <div className="relative">
-        <img src="/logo-crown.webp" alt="" className="mx-auto h-14 w-14 object-contain" />
+        <img src="/images/logo-crown.webp" alt="" className="mx-auto h-14 w-14 object-contain" />
         <div className="font-display mt-8 text-[clamp(3.5rem,12vw,7rem)] font-semibold leading-none text-white">
           404
         </div>

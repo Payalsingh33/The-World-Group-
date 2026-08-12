@@ -50,7 +50,7 @@ export function Logo({ tone = 'light' }) {
       <span className="relative grid h-14 w-14 place-items-center">
         <span className="absolute inset-0 rounded-full bg-gold/20 blur-xl opacity-0 transition-opacity duration-700 group-hover:opacity-100" />
         <img
-          src="/logo-crown.webp"
+          src="/images/logo-crown.webp"
           alt="The World Group crown emblem"
           className="relative h-[52px] w-[52px] object-contain drop-shadow-[0_4px_14px_rgba(212,175,55,0.45)] transition-transform duration-700 group-hover:-translate-y-0.5 group-hover:scale-105"
         />
