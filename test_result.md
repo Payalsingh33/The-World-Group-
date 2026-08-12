@@ -191,12 +191,12 @@ frontend:
 metadata:
   created_by: "main_agent"
   version: "1.0"
-  test_sequence: 3
+  test_sequence: 4
   run_ui: false
 
 test_plan:
   current_focus:
-    - "All ROUND 3 backend endpoints verified and working"
+    - "All ROUND 4 tests completed and verified"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
@@ -365,3 +365,26 @@ agent_communication:
     -message: "ROUND 3 FIX: Applied chunked upload fix - MAX_CHUNKED=200MB, validateFile() now accepts {chunked:true} option, validation errors return 400 via badRequest() helper. Re-testing requested for chunked upload with 22MB file."
     -agent: "testing"
     -message: "✅ CHUNKED UPLOAD FIX VERIFIED - All 4 tests PASSED. Tested 22.33MB PNG upload via 6 chunks: all intermediate chunks accepted (200), final chunk returned 201 with complete media object, file size preserved (23419698 bytes), byte-perfect reassembly verified (MD5 match), upload_chunks collection cleaned up. Validation errors now correctly return 400 (tested text file, JPEG to resumes, invalid category, JPEG as CV). Single-shot upload still correctly rejects >15MB with 400. Cleanup successful. POST /api/media/chunk is now PRODUCTION-READY. All ROUND 3 backend endpoints (6/6) are now working correctly."
+
+## ROUND 4 — user reported: "http://localhost:3001/admin only shows the website page" (likely stale local copy / missing route)
+frontend:
+  - task: "/admin route reachable + discoverable + proper 404 page"
+    implemented: true
+    working: true
+    file: "app/admin/page.js, app/not-found.js, components/site/footer.jsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "Confirmed no middleware/rewrites exist that could redirect /admin. Added app/not-found.js (branded 404 with links to / and /admin) so unknown URLs are obvious instead of appearing to 'redirect to the website'. Added a visible 'Media Library' link in the footer legal row pointing to /admin. Needs verification: /admin renders the media library (not the home page), footer link navigates there, unknown route shows 404 page, and the uploader works end to end."
+        -working: true
+        -agent: "testing"
+        -comment: "✅ VERIFIED - Comprehensive Playwright testing (viewport 1920x1000) confirms all requirements met. TEST 1 (Direct /admin): URL stays at http://localhost:3000/admin (no redirect), all admin elements present (MEDIA LIBRARY header, The World Group · Admin, drag & drop text, 6 category buttons: news/portfolio/hero/people/general/resumes, Library heading), marketing home page NOT shown (no 'Building a world that lasts' headline). TEST 2 (Footer link): Media Library link found in footer legal row, click navigates to /admin, admin page renders correctly. TEST 3 (404 page): /does-not-exist shows branded 404 with '404' and 'This page does not exist' text, 'Media library (/admin)' button navigates to /admin successfully. TEST 4 (Upload): 300x200 PNG uploaded to 'news' category via hidden file input, 'Upload complete' message shown, file appears in library grid with thumbnail (naturalWidth: 300), URL and delete buttons present, deletion works. Network: Only 1 error (404 for /does-not-exist - expected). Console: Minor warnings only (scroll-behavior, container position - not critical). User-reported issue RESOLVED."
+
+agent_communication:
+    -agent: "main"
+    -message: "Round 4: verify /admin renders the Media Library page (NOT the marketing home page), that clicking the footer 'Media Library' link navigates to /admin, that an unknown route like /nope renders the branded 404 (with a working link to /admin), and that a file upload through the admin dropzone succeeds and appears in the library grid."
+    -agent: "testing"
+    -message: "✅ ROUND 4 TESTING COMPLETE - USER-REPORTED ISSUE RESOLVED. All 4 critical tests PASSED. (1) Direct /admin navigation: URL stays at /admin (no redirect), all admin elements present (MEDIA LIBRARY header, The World Group · Admin subtitle, drag & drop text, all 6 category buttons, Library heading), marketing home page NOT shown. (2) Footer link: Media Library link found in footer legal row, successfully navigates to /admin, admin page renders correctly. (3) 404 page: Shows '404' and 'This page does not exist' text, 'Media library (/admin)' button present and navigates to /admin correctly. (4) End-to-end upload: File upload works (300x200 PNG uploaded to 'news' category), 'Upload complete' message shown, file appears in library grid with correct thumbnail (naturalWidth: 300), URL and delete buttons present, deletion works. Only 1 network error (404 for /does-not-exist - expected). Console warnings are minor (scroll-behavior, container position - not critical). Screenshots captured: admin-empty-state.png, footer-media-library-link.png, 404-page.png, admin-after-upload.png. The user-reported issue 'http://localhost:3001/admin only shows the website page' is FIXED - /admin now correctly renders the admin media library page without redirecting to home."

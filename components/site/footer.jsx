@@ -133,6 +133,9 @@ export default function Footer() {
         <div className="flex flex-col items-center justify-between gap-4 border-t border-white/10 py-8 text-[12px] text-white/35 sm:flex-row">
           <div>&copy; {new Date().getFullYear()} The World Group. All rights reserved.</div>
           <div className="flex flex-wrap items-center gap-6">
+            <a href="/admin" className="inline-flex items-center gap-1.5 text-gold/80 transition-colors hover:text-gold">
+              Media Library
+            </a>
             <a href="#" className="transition-colors hover:text-white/70">Privacy Policy</a>
             <a href="#" className="transition-colors hover:text-white/70">Terms of Use</a>
             <a href="#" className="transition-colors hover:text-white/70">Code of Conduct</a>
