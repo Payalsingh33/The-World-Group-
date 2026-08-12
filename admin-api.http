@@ -1,0 +1,29 @@
+### VS Code REST Client file — install extension "humao.rest-client", then click "Send Request"
+@base = http://localhost:3000/api
+
+### List media library
+GET {{base}}/media
+
+### List only news images
+GET {{base}}/media?category=news
+
+### Site content (companies / news / positions)
+GET {{base}}/site
+
+### Contact enquiries
+GET {{base}}/contact
+
+### Newsletter subscribers
+GET {{base}}/newsletter
+
+### Assign an uploaded image to a company (replace <ID>)
+POST {{base}}/media/assign
+Content-Type: application/json
+
+{ "url": "/api/media/file/<ID>", "target": "company", "targetId": "w-digital" }
+
+### Delete a media file (replace <ID>)
+DELETE {{base}}/media/<ID>
+
+### Reset site content from lib/site-data.js
+POST {{base}}/reseed
