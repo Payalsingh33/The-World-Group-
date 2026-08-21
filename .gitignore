@@ -91,3 +91,6 @@ credentials.json
 # Generated source archive
 public/the-world-group-source.zip
 backend_test_output.log
+
+# but DO ship the template
+!.env.example
