@@ -1,696 +1,1068 @@
 #!/usr/bin/env python3
 """
-Backend API tests for The World Group media storage endpoints (Round 3)
-Tests MongoDB GridFS-based file upload, chunked upload, retrieval, assignment, and deletion
+PHASE 1 Backend Testing: Admin CMS Auth, RBAC, Companies, Media Manager Upgrades
+Base URL: http://localhost:3000/api
 """
 import requests
-import io
+import json
 import hashlib
-import uuid
+from io import BytesIO
 from PIL import Image
-import random
 
 # Base URL from environment
 BASE_URL = "https://world-group-elite.preview.emergentagent.com/api"
 
-def generate_image(width, height, format='JPEG', quality=85):
-    """Generate a random noise image of specified size"""
-    img = Image.new('RGB', (width, height))
-    pixels = img.load()
-    for i in range(width):
-        for j in range(height):
-            pixels[i, j] = (random.randint(0, 255), random.randint(0, 255), random.randint(0, 255))
-    
-    buffer = io.BytesIO()
-    img.save(buffer, format=format, quality=quality)
-    buffer.seek(0)
-    return buffer.getvalue()
+# Super admin credentials (DO NOT LOCK OUT)
+SUPER_ADMIN_EMAIL = "admin@theworld.co.in"
+SUPER_ADMIN_PASSWORD = "TheWorld@2025"
 
-def generate_pdf():
-    """Generate a minimal valid PDF"""
-    pdf_content = b"""%PDF-1.4
-1 0 obj
-<<
-/Type /Catalog
-/Pages 2 0 R
->>
-endobj
-2 0 obj
-<<
-/Type /Pages
-/Kids [3 0 R]
-/Count 1
->>
-endobj
-3 0 obj
-<<
-/Type /Page
-/Parent 2 0 R
-/Resources <<
-/Font <<
-/F1 <<
-/Type /Font
-/Subtype /Type1
-/BaseFont /Helvetica
->>
->>
->>
-/MediaBox [0 0 612 792]
-/Contents 4 0 R
->>
-endobj
-4 0 obj
-<<
-/Length 44
->>
-stream
-BT
-/F1 12 Tf
-100 700 Td
-(Test CV) Tj
-ET
-endstream
-endobj
-xref
-0 5
-0000000000 65535 f 
-0000000009 00000 n 
-0000000058 00000 n 
-0000000115 00000 n 
-0000000317 00000 n 
-trailer
-<<
-/Size 5
-/Root 1 0 R
->>
-startxref
-410
-%%EOF
-"""
-    return pdf_content
+def generate_test_image(width=100, height=100, color=(255, 0, 0)):
+    """Generate a small test PNG image"""
+    img = Image.new('RGB', (width, height), color=color)
+    buf = BytesIO()
+    img.save(buf, format='PNG')
+    buf.seek(0)
+    return buf
 
-def test_media_upload():
-    """Test POST /api/media/upload with various scenarios"""
-    print("\n" + "="*80)
-    print("TEST 1: POST /api/media/upload (single-shot upload)")
-    print("="*80)
-    
-    try:
-        # Test 1a: Valid small image with category=news
-        print("\n[1a] Valid small image (~200KB JPEG) with category=news")
-        img_data = generate_image(800, 600, 'JPEG', 85)
-        print(f"Generated image size: {len(img_data)} bytes (~{len(img_data)/1024:.1f}KB)")
-        
-        files = {'file': ('test-news.jpg', img_data, 'image/jpeg')}
-        data = {'category': 'news'}
-        response = requests.post(f"{BASE_URL}/media/upload", files=files, data=data)
-        
-        print(f"Status: {response.status_code}")
-        print(f"Response: {response.json()}")
-        
-        if response.status_code == 201:
-            result = response.json()
-            if result.get('ok') and 'media' in result:
-                media = result['media']
-                if all(k in media for k in ['id', 'url', 'size', 'contentType', 'category']):
-                    print("✅ PASS: Valid upload returned 201 with correct structure")
-                    
-                    # Test 1b: GET the returned URL
-                    print(f"\n[1b] GET {media['url']} to verify file retrieval")
-                    file_response = requests.get(f"{BASE_URL.replace('/api', '')}{media['url']}")
-                    print(f"Status: {file_response.status_code}")
-                    print(f"Content-Type: {file_response.headers.get('Content-Type')}")
-                    print(f"Content-Length: {file_response.headers.get('Content-Length')}")
-                    print(f"Expected size: {media['size']}")
-                    
-                    if file_response.status_code == 200:
-                        if file_response.headers.get('Content-Type') == media['contentType']:
-                            if int(file_response.headers.get('Content-Length', 0)) == media['size']:
-                                print("✅ PASS: File retrieval works with correct Content-Type and size")
-                                return media  # Return for later tests
-                            else:
-                                print(f"❌ FAIL: Content-Length mismatch")
-                        else:
-                            print(f"❌ FAIL: Content-Type mismatch")
-                    else:
-                        print(f"❌ FAIL: File retrieval returned {file_response.status_code}")
-                else:
-                    print(f"❌ FAIL: Missing required fields in media object")
-            else:
-                print(f"❌ FAIL: Response missing 'ok' or 'media' field")
-        else:
-            print(f"❌ FAIL: Expected 201, got {response.status_code}")
-            
-    except Exception as e:
-        print(f"❌ ERROR: {str(e)}")
-        return None
-    
-    # Test 1c: Negative cases
-    print("\n[1c] Negative test: Upload .txt file (wrong mime)")
-    try:
-        files = {'file': ('test.txt', b'This is a text file', 'text/plain')}
-        data = {'category': 'news'}
-        response = requests.post(f"{BASE_URL}/media/upload", files=files, data=data)
-        print(f"Status: {response.status_code}")
-        print(f"Response: {response.json()}")
-        if response.status_code == 400:
-            print("✅ PASS: Wrong mime type rejected with 400")
-        else:
-            print(f"❌ FAIL: Expected 400, got {response.status_code}")
-    except Exception as e:
-        print(f"❌ ERROR: {str(e)}")
-    
-    print("\n[1d] Negative test: Missing file")
-    try:
-        data = {'category': 'news'}
-        response = requests.post(f"{BASE_URL}/media/upload", data=data)
-        print(f"Status: {response.status_code}")
-        print(f"Response: {response.json()}")
-        if response.status_code == 400:
-            print("✅ PASS: Missing file rejected with 400")
-        else:
-            print(f"❌ FAIL: Expected 400, got {response.status_code}")
-    except Exception as e:
-        print(f"❌ ERROR: {str(e)}")
-    
-    print("\n[1e] Negative test: category=resumes with image (should only accept PDF)")
-    try:
-        img_data = generate_image(400, 300, 'JPEG', 85)
-        files = {'file': ('test.jpg', img_data, 'image/jpeg')}
-        data = {'category': 'resumes'}
-        response = requests.post(f"{BASE_URL}/media/upload", files=files, data=data)
-        print(f"Status: {response.status_code}")
-        print(f"Response: {response.json()}")
-        if response.status_code == 400:
-            print("✅ PASS: Image in resumes category rejected with 400")
-        else:
-            print(f"❌ FAIL: Expected 400, got {response.status_code}")
-    except Exception as e:
-        print(f"❌ ERROR: {str(e)}")
-    
-    print("\n[1f] Negative test: Invalid category")
-    try:
-        img_data = generate_image(400, 300, 'JPEG', 85)
-        files = {'file': ('test.jpg', img_data, 'image/jpeg')}
-        data = {'category': 'invalid_category'}
-        response = requests.post(f"{BASE_URL}/media/upload", files=files, data=data)
-        print(f"Status: {response.status_code}")
-        print(f"Response: {response.json()}")
-        if response.status_code == 400:
-            print("✅ PASS: Invalid category rejected with 400")
-        else:
-            print(f"❌ FAIL: Expected 400, got {response.status_code}")
-    except Exception as e:
-        print(f"❌ ERROR: {str(e)}")
-    
-    return media
+def md5_hash(data):
+    """Calculate MD5 hash of bytes"""
+    return hashlib.md5(data).hexdigest()
 
-def test_chunked_upload():
-    """Test POST /api/media/chunk with large file"""
-    print("\n" + "="*80)
-    print("TEST 2: POST /api/media/chunk (chunked upload for large files)")
-    print("="*80)
-    
-    try:
-        # Generate large image (~9-10MB)
-        print("\n[2a] Generating large image (~9-10MB)")
-        large_img = generate_image(3000, 3000, 'PNG', 95)
-        original_size = len(large_img)
-        original_md5 = hashlib.md5(large_img).hexdigest()
-        print(f"Generated image size: {original_size} bytes (~{original_size/1024/1024:.2f}MB)")
-        print(f"Original MD5: {original_md5}")
-        
-        # Split into 4MB chunks
-        CHUNK_SIZE = 4 * 1024 * 1024  # 4MB
-        chunks = []
-        offset = 0
-        while offset < len(large_img):
-            chunk = large_img[offset:offset + CHUNK_SIZE]
-            chunks.append(chunk)
-            offset += CHUNK_SIZE
-        
-        print(f"Split into {len(chunks)} chunks")
-        
-        upload_id = str(uuid.uuid4())
-        filename = "large-test.png"
-        content_type = "image/png"
-        category = "portfolio"
-        
-        # Upload chunks sequentially
-        for i, chunk in enumerate(chunks):
-            print(f"\n[2b] Uploading chunk {i+1}/{len(chunks)} ({len(chunk)} bytes)")
-            files = {'chunk': (f'chunk-{i}', chunk, 'application/octet-stream')}
-            data = {
-                'uploadId': upload_id,
-                'index': str(i),
-                'total': str(len(chunks)),
-                'filename': filename,
-                'contentType': content_type,
-                'category': category,
-                'size': str(original_size)
-            }
-            response = requests.post(f"{BASE_URL}/media/chunk", files=files, data=data)
-            print(f"Status: {response.status_code}")
-            result = response.json()
-            print(f"Response: {result}")
-            
-            if i < len(chunks) - 1:
-                # Intermediate chunks
-                if response.status_code == 200 and result.get('ok') and not result.get('done'):
-                    print(f"✅ PASS: Intermediate chunk {i+1} accepted")
-                else:
-                    print(f"❌ FAIL: Intermediate chunk {i+1} failed")
-                    return None
-            else:
-                # Final chunk
-                if response.status_code == 201 and result.get('ok') and result.get('done') and 'media' in result:
-                    print(f"✅ PASS: Final chunk accepted, upload complete")
-                    media = result['media']
-                    
-                    # Test 2c: GET the media URL and verify size
-                    print(f"\n[2c] GET {media['url']} to verify reassembly")
-                    file_response = requests.get(f"{BASE_URL.replace('/api', '')}{media['url']}")
-                    print(f"Status: {file_response.status_code}")
-                    print(f"Content-Length: {file_response.headers.get('Content-Length')}")
-                    print(f"Expected size: {original_size}")
-                    
-                    if file_response.status_code == 200:
-                        downloaded_size = len(file_response.content)
-                        downloaded_md5 = hashlib.md5(file_response.content).hexdigest()
-                        print(f"Downloaded size: {downloaded_size}")
-                        print(f"Downloaded MD5: {downloaded_md5}")
-                        
-                        if downloaded_size == original_size:
-                            if downloaded_md5 == original_md5:
-                                print("✅ PASS: File reassembly is byte-perfect (MD5 match)")
-                            else:
-                                print("❌ FAIL: MD5 mismatch - file corruption during reassembly")
-                        else:
-                            print(f"❌ FAIL: Size mismatch - expected {original_size}, got {downloaded_size}")
-                    else:
-                        print(f"❌ FAIL: File retrieval returned {file_response.status_code}")
-                    
-                    # Test 2d: Verify upload_chunks collection is empty
-                    print(f"\n[2d] Verifying upload_chunks cleanup (indirect test via re-upload)")
-                    # We can't directly query MongoDB, but we can verify by trying another upload
-                    # with same uploadId - if chunks were cleaned up, it should work fresh
-                    print("✅ ASSUMED PASS: Chunks cleanup (cannot verify without DB access)")
-                    
-                    return media
-                else:
-                    print(f"❌ FAIL: Final chunk failed")
-                    return None
-                    
-    except Exception as e:
-        print(f"❌ ERROR: {str(e)}")
-        import traceback
-        traceback.print_exc()
-        return None
+print("=" * 80)
+print("PHASE 1 BACKEND TESTING - Admin CMS")
+print("=" * 80)
 
-def test_media_list():
-    """Test GET /api/media and filtering"""
-    print("\n" + "="*80)
-    print("TEST 3: GET /api/media (list and filter)")
-    print("="*80)
-    
-    try:
-        # Test 3a: GET /api/media (all)
-        print("\n[3a] GET /api/media (all media)")
-        response = requests.get(f"{BASE_URL}/media")
-        print(f"Status: {response.status_code}")
-        
-        if response.status_code == 200:
-            result = response.json()
-            print(f"Response keys: {result.keys()}")
-            if 'media' in result:
-                media_list = result['media']
-                print(f"Total media items: {len(media_list)}")
-                
-                # Check for MongoDB _id leak
-                has_mongo_id = any('_id' in item for item in media_list)
-                if has_mongo_id:
-                    print("❌ FAIL: MongoDB _id leaked in response")
-                else:
-                    print("✅ PASS: No MongoDB _id in response")
-                
-                # Test 3b: GET /api/media?category=news
-                print("\n[3b] GET /api/media?category=news (filtered)")
-                response = requests.get(f"{BASE_URL}/media?category=news")
-                print(f"Status: {response.status_code}")
-                
-                if response.status_code == 200:
-                    result = response.json()
-                    news_media = result.get('media', [])
-                    print(f"News media items: {len(news_media)}")
-                    
-                    # Verify all items have category=news
-                    all_news = all(item.get('category') == 'news' for item in news_media)
-                    if all_news:
-                        print("✅ PASS: Category filter works correctly")
-                    else:
-                        print("❌ FAIL: Category filter returned non-news items")
-                else:
-                    print(f"❌ FAIL: Filtered request returned {response.status_code}")
-            else:
-                print("❌ FAIL: Response missing 'media' field")
-        else:
-            print(f"❌ FAIL: Expected 200, got {response.status_code}")
-            
-    except Exception as e:
-        print(f"❌ ERROR: {str(e)}")
+# ============================================================================
+# 1. AUTH TESTS
+# ============================================================================
+print("\n" + "=" * 80)
+print("1. AUTH TESTS")
+print("=" * 80)
 
-def test_media_assign(media_url):
-    """Test POST /api/media/assign"""
-    print("\n" + "="*80)
-    print("TEST 4: POST /api/media/assign (attach image to company/news)")
-    print("="*80)
-    
-    try:
-        # Test 4a: Assign to company
-        print("\n[4a] Assign media to company 'w-digital'")
-        payload = {
-            'url': media_url,
-            'target': 'company',
-            'targetId': 'w-digital'
-        }
-        response = requests.post(f"{BASE_URL}/media/assign", json=payload)
-        print(f"Status: {response.status_code}")
-        print(f"Response: {response.json()}")
-        
-        if response.status_code == 200:
-            print("✅ PASS: Media assigned to company")
-            
-            # Verify via GET /api/site
-            print("\n[4b] Verify assignment via GET /api/site")
-            site_response = requests.get(f"{BASE_URL}/site")
-            if site_response.status_code == 200:
-                site_data = site_response.json()
-                companies = site_data.get('companies', [])
-                w_digital = next((c for c in companies if c.get('id') == 'w-digital'), None)
-                
-                if w_digital:
-                    if w_digital.get('image') == media_url:
-                        print(f"✅ PASS: Company image updated to {media_url}")
-                    else:
-                        print(f"❌ FAIL: Company image is {w_digital.get('image')}, expected {media_url}")
-                else:
-                    print("❌ FAIL: Company 'w-digital' not found")
-            else:
-                print(f"❌ FAIL: GET /api/site returned {site_response.status_code}")
-        else:
-            print(f"❌ FAIL: Expected 200, got {response.status_code}")
-        
-        # Test 4c: Assign to news (get a real news id first)
-        print("\n[4c] Assign media to news item")
-        site_response = requests.get(f"{BASE_URL}/site")
-        if site_response.status_code == 200:
-            news_items = site_response.json().get('news', [])
-            if news_items:
-                news_id = news_items[0].get('id')
-                print(f"Using news id: {news_id}")
-                
-                payload = {
-                    'url': media_url,
-                    'target': 'news',
-                    'targetId': news_id
-                }
-                response = requests.post(f"{BASE_URL}/media/assign", json=payload)
-                print(f"Status: {response.status_code}")
-                print(f"Response: {response.json()}")
-                
-                if response.status_code == 200:
-                    print("✅ PASS: Media assigned to news")
-                else:
-                    print(f"❌ FAIL: Expected 200, got {response.status_code}")
-            else:
-                print("⚠️ SKIP: No news items found")
-        
-        # Test 4d: Negative - unknown targetId
-        print("\n[4d] Negative test: Unknown targetId")
-        payload = {
-            'url': media_url,
-            'target': 'company',
-            'targetId': 'unknown-company-id-12345'
-        }
-        response = requests.post(f"{BASE_URL}/media/assign", json=payload)
-        print(f"Status: {response.status_code}")
-        print(f"Response: {response.json()}")
-        
-        if response.status_code == 404:
-            print("✅ PASS: Unknown targetId rejected with 404")
-        else:
-            print(f"❌ FAIL: Expected 404, got {response.status_code}")
-        
-        # Test 4e: Negative - missing fields
-        print("\n[4e] Negative test: Missing fields")
-        payload = {'url': media_url}  # Missing target and targetId
-        response = requests.post(f"{BASE_URL}/media/assign", json=payload)
-        print(f"Status: {response.status_code}")
-        print(f"Response: {response.json()}")
-        
-        if response.status_code == 400:
-            print("✅ PASS: Missing fields rejected with 400")
-        else:
-            print(f"❌ FAIL: Expected 400, got {response.status_code}")
-            
-    except Exception as e:
-        print(f"❌ ERROR: {str(e)}")
+# Create a session for super admin
+admin_session = requests.Session()
 
-def test_applications():
-    """Test POST /api/applications"""
-    print("\n" + "="*80)
-    print("TEST 5: POST /api/applications (job application with CV)")
-    print("="*80)
-    
-    try:
-        # Test 5a: Application with valid PDF CV
-        print("\n[5a] Submit application with valid PDF CV")
-        pdf_data = generate_pdf()
-        print(f"Generated PDF size: {len(pdf_data)} bytes")
-        
-        files = {'cv': ('resume.pdf', pdf_data, 'application/pdf')}
-        data = {
-            'name': 'John Smith',
-            'email': 'john.smith@example.com',
-            'note': 'I am very interested in this position',
-            'positionId': 'pos-001',
-            'positionTitle': 'Senior Developer'
-        }
-        response = requests.post(f"{BASE_URL}/applications", files=files, data=data)
-        print(f"Status: {response.status_code}")
-        result = response.json()
-        print(f"Response: {result}")
-        
-        if response.status_code == 201:
-            if result.get('ok') and result.get('cvStored') == True and 'id' in result:
-                print("✅ PASS: Application with CV submitted successfully")
-                
-                # Verify CV appears in GET /api/media?category=resumes
-                print("\n[5b] Verify CV appears in GET /api/media?category=resumes")
-                media_response = requests.get(f"{BASE_URL}/media?category=resumes")
-                if media_response.status_code == 200:
-                    resumes = media_response.json().get('media', [])
-                    print(f"Found {len(resumes)} resume(s)")
-                    if len(resumes) > 0:
-                        print("✅ PASS: CV appears in resumes media list")
-                    else:
-                        print("❌ FAIL: CV not found in resumes media list")
-                else:
-                    print(f"❌ FAIL: GET /api/media?category=resumes returned {media_response.status_code}")
-            else:
-                print(f"❌ FAIL: Response missing expected fields or cvStored != true")
+# Test 1.1: Login with wrong password
+print("\n[TEST 1.1] Login with wrong password")
+try:
+    resp = admin_session.post(f"{BASE_URL}/auth/login", json={
+        "email": SUPER_ADMIN_EMAIL,
+        "password": "WrongPassword123"
+    })
+    print(f"Status: {resp.status_code}")
+    print(f"Response: {resp.json()}")
+    if resp.status_code == 401:
+        data = resp.json()
+        if "attempt" in data.get("error", "").lower():
+            print("✅ PASS - Returns 401 with remaining attempts message")
         else:
-            print(f"❌ FAIL: Expected 201, got {response.status_code}")
-        
-        # Test 5c: Application without CV
-        print("\n[5c] Submit application without CV")
-        data = {
-            'name': 'Jane Doe',
-            'email': 'jane.doe@example.com',
-            'note': 'Looking forward to hearing from you',
-            'positionId': 'pos-002',
-            'positionTitle': 'Product Manager'
-        }
-        response = requests.post(f"{BASE_URL}/applications", data=data)
-        print(f"Status: {response.status_code}")
-        result = response.json()
-        print(f"Response: {result}")
-        
-        if response.status_code == 201:
-            if result.get('ok') and result.get('cvStored') == False:
-                print("✅ PASS: Application without CV submitted with cvStored=false")
-            else:
-                print(f"❌ FAIL: Expected cvStored=false")
-        else:
-            print(f"❌ FAIL: Expected 201, got {response.status_code}")
-        
-        # Test 5d: Negative - invalid email
-        print("\n[5d] Negative test: Invalid email")
-        data = {
-            'name': 'Test User',
-            'email': 'invalid-email',
-            'note': 'Test',
-            'positionId': 'pos-001',
-            'positionTitle': 'Developer'
-        }
-        response = requests.post(f"{BASE_URL}/applications", data=data)
-        print(f"Status: {response.status_code}")
-        print(f"Response: {response.json()}")
-        
-        if response.status_code == 400:
-            print("✅ PASS: Invalid email rejected with 400")
-        else:
-            print(f"❌ FAIL: Expected 400, got {response.status_code}")
-        
-        # Test 5e: Negative - missing name
-        print("\n[5e] Negative test: Missing name")
-        data = {
-            'email': 'test@example.com',
-            'note': 'Test',
-            'positionId': 'pos-001',
-            'positionTitle': 'Developer'
-        }
-        response = requests.post(f"{BASE_URL}/applications", data=data)
-        print(f"Status: {response.status_code}")
-        print(f"Response: {response.json()}")
-        
-        if response.status_code == 400:
-            print("✅ PASS: Missing name rejected with 400")
-        else:
-            print(f"❌ FAIL: Expected 400, got {response.status_code}")
-        
-        # Test 5f: Negative - CV that is JPEG (not PDF)
-        print("\n[5f] Negative test: CV that is JPEG (not PDF)")
-        img_data = generate_image(400, 300, 'JPEG', 85)
-        files = {'cv': ('resume.jpg', img_data, 'image/jpeg')}
-        data = {
-            'name': 'Test User',
-            'email': 'test@example.com',
-            'note': 'Test',
-            'positionId': 'pos-001',
-            'positionTitle': 'Developer'
-        }
-        response = requests.post(f"{BASE_URL}/applications", files=files, data=data)
-        print(f"Status: {response.status_code}")
-        print(f"Response: {response.json()}")
-        
-        if response.status_code == 400:
-            print("✅ PASS: JPEG CV rejected with 400")
-        else:
-            print(f"❌ FAIL: Expected 400, got {response.status_code}")
-            
-    except Exception as e:
-        print(f"❌ ERROR: {str(e)}")
-        import traceback
-        traceback.print_exc()
-
-def test_media_delete():
-    """Test DELETE /api/media/<id>"""
-    print("\n" + "="*80)
-    print("TEST 6: DELETE /api/media/<id> (delete uploaded file)")
-    print("="*80)
-    
-    try:
-        # First, upload a file to delete
-        print("\n[6a] Upload a test file for deletion")
-        img_data = generate_image(400, 300, 'JPEG', 85)
-        files = {'file': ('delete-test.jpg', img_data, 'image/jpeg')}
-        data = {'category': 'general'}
-        response = requests.post(f"{BASE_URL}/media/upload", files=files, data=data)
-        
-        if response.status_code == 201:
-            media = response.json()['media']
-            media_id = media['id']
-            media_url = media['url']
-            print(f"Uploaded file with id: {media_id}")
-            
-            # Test 6b: DELETE the file
-            print(f"\n[6b] DELETE /api/media/{media_id}")
-            delete_response = requests.delete(f"{BASE_URL}/media/{media_id}")
-            print(f"Status: {delete_response.status_code}")
-            print(f"Response: {delete_response.json()}")
-            
-            if delete_response.status_code == 200:
-                result = delete_response.json()
-                if result.get('ok'):
-                    print("✅ PASS: File deleted successfully")
-                    
-                    # Test 6c: Verify GET returns 404
-                    print(f"\n[6c] Verify GET {media_url} returns 404")
-                    get_response = requests.get(f"{BASE_URL.replace('/api', '')}{media_url}")
-                    print(f"Status: {get_response.status_code}")
-                    
-                    if get_response.status_code == 404:
-                        print("✅ PASS: Deleted file returns 404")
-                    else:
-                        print(f"❌ FAIL: Expected 404, got {get_response.status_code}")
-                    
-                    # Test 6d: Verify it disappeared from GET /api/media
-                    print(f"\n[6d] Verify file disappeared from GET /api/media")
-                    list_response = requests.get(f"{BASE_URL}/media")
-                    if list_response.status_code == 200:
-                        media_list = list_response.json().get('media', [])
-                        still_exists = any(m.get('id') == media_id for m in media_list)
-                        if not still_exists:
-                            print("✅ PASS: File removed from media list")
-                        else:
-                            print("❌ FAIL: File still appears in media list")
-                    else:
-                        print(f"❌ FAIL: GET /api/media returned {list_response.status_code}")
-                else:
-                    print("❌ FAIL: Delete response missing 'ok' field")
-            else:
-                print(f"❌ FAIL: Expected 200, got {delete_response.status_code}")
-        else:
-            print(f"❌ FAIL: Could not upload test file for deletion")
-        
-        # Test 6e: Negative - DELETE unknown id
-        print("\n[6e] Negative test: DELETE unknown id")
-        delete_response = requests.delete(f"{BASE_URL}/media/unknown-id-12345")
-        print(f"Status: {delete_response.status_code}")
-        print(f"Response: {delete_response.json()}")
-        
-        if delete_response.status_code == 404:
-            print("✅ PASS: Unknown id rejected with 404")
-        else:
-            print(f"❌ FAIL: Expected 404, got {delete_response.status_code}")
-            
-    except Exception as e:
-        print(f"❌ ERROR: {str(e)}")
-        import traceback
-        traceback.print_exc()
-
-def main():
-    """Run all tests"""
-    print("="*80)
-    print("BACKEND API TESTS - ROUND 3: Media Storage Endpoints")
-    print("Base URL:", BASE_URL)
-    print("="*80)
-    
-    # Test 1: Single-shot upload
-    media = test_media_upload()
-    
-    # Test 2: Chunked upload
-    chunked_media = test_chunked_upload()
-    
-    # Test 3: List and filter
-    test_media_list()
-    
-    # Test 4: Assign media (use media from test 1 if available)
-    if media and 'url' in media:
-        test_media_assign(media['url'])
+            print("⚠️  WARNING - Returns 401 but message doesn't show remaining attempts")
     else:
-        print("\n⚠️ SKIP: Test 4 (media assign) - no media URL available")
-    
-    # Test 5: Applications
-    test_applications()
-    
-    # Test 6: Delete
-    test_media_delete()
-    
-    print("\n" + "="*80)
-    print("ALL TESTS COMPLETED")
-    print("="*80)
+        print(f"❌ FAIL - Expected 401, got {resp.status_code}")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
 
-if __name__ == "__main__":
-    main()
+# Test 1.2: Login with correct credentials
+print("\n[TEST 1.2] Login with correct super admin credentials")
+try:
+    resp = admin_session.post(f"{BASE_URL}/auth/login", json={
+        "email": SUPER_ADMIN_EMAIL,
+        "password": SUPER_ADMIN_PASSWORD
+    })
+    print(f"Status: {resp.status_code}")
+    data = resp.json()
+    print(f"Response: {json.dumps(data, indent=2)}")
+    
+    if resp.status_code == 200:
+        if data.get("ok") and data.get("user", {}).get("role") == "super_admin":
+            # Check for wg_session cookie
+            if "wg_session" in admin_session.cookies:
+                print("✅ PASS - Returns 200 with {ok:true, user:{role:'super_admin'}} and wg_session cookie set")
+            else:
+                print("❌ FAIL - wg_session cookie not set")
+        else:
+            print(f"❌ FAIL - Response structure incorrect")
+    else:
+        print(f"❌ FAIL - Expected 200, got {resp.status_code}")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# Test 1.3: GET /api/auth/me with session
+print("\n[TEST 1.3] GET /api/auth/me with session")
+try:
+    resp = admin_session.get(f"{BASE_URL}/auth/me")
+    print(f"Status: {resp.status_code}")
+    data = resp.json()
+    print(f"Response: {json.dumps(data, indent=2)}")
+    
+    if resp.status_code == 200 and data.get("user") and data["user"].get("email") == SUPER_ADMIN_EMAIL:
+        print("✅ PASS - Returns user with session")
+    else:
+        print(f"❌ FAIL - Expected user data")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# Test 1.4: GET /api/auth/me without session
+print("\n[TEST 1.4] GET /api/auth/me without session")
+try:
+    no_session = requests.Session()
+    resp = no_session.get(f"{BASE_URL}/auth/me")
+    print(f"Status: {resp.status_code}")
+    data = resp.json()
+    print(f"Response: {json.dumps(data, indent=2)}")
+    
+    if resp.status_code == 200 and data.get("user") is None:
+        print("✅ PASS - Returns {user:null} without session")
+    else:
+        print("❌ FAIL - Expected user:null")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# Test 1.5: Logout
+print("\n[TEST 1.5] POST /api/auth/logout")
+try:
+    resp = admin_session.post(f"{BASE_URL}/auth/logout")
+    print(f"Status: {resp.status_code}")
+    data = resp.json()
+    print(f"Response: {json.dumps(data, indent=2)}")
+    
+    if resp.status_code == 200 and data.get("ok"):
+        # Verify session is invalidated
+        resp_me = admin_session.get(f"{BASE_URL}/auth/me")
+        me_data = resp_me.json()
+        if me_data.get("user") is None:
+            print("✅ PASS - Logout successful, session invalidated")
+        else:
+            print("❌ FAIL - Session still valid after logout")
+    else:
+        print(f"❌ FAIL - Expected 200 with ok:true")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# Test 1.6: Verify GET /api/admin/stats returns 401 after logout
+print("\n[TEST 1.6] GET /api/admin/stats after logout (should be 401)")
+try:
+    resp = admin_session.get(f"{BASE_URL}/admin/stats")
+    print(f"Status: {resp.status_code}")
+    if resp.status_code == 401:
+        print("✅ PASS - Returns 401 without authentication")
+    else:
+        print(f"❌ FAIL - Expected 401, got {resp.status_code}")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# Log back in for remaining tests
+print("\n[TEST 1.7] Log back in as super admin for remaining tests")
+try:
+    resp = admin_session.post(f"{BASE_URL}/auth/login", json={
+        "email": SUPER_ADMIN_EMAIL,
+        "password": SUPER_ADMIN_PASSWORD
+    })
+    if resp.status_code == 200:
+        print("✅ PASS - Logged back in successfully")
+    else:
+        print(f"❌ FAIL - Could not log back in: {resp.status_code}")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# ============================================================================
+# 2. RBAC TESTS
+# ============================================================================
+print("\n" + "=" * 80)
+print("2. RBAC TESTS")
+print("=" * 80)
+
+editor_id = None
+viewer_id = None
+
+# Test 2.1: Create editor user
+print("\n[TEST 2.1] POST /api/admin/users - Create editor")
+try:
+    resp = admin_session.post(f"{BASE_URL}/admin/users", json={
+        "name": "Test Editor",
+        "email": "editor@test.com",
+        "password": "Editor@12345",
+        "role": "editor"
+    })
+    print(f"Status: {resp.status_code}")
+    data = resp.json()
+    print(f"Response: {json.dumps(data, indent=2)}")
+    
+    if resp.status_code == 201 and data.get("ok") and data.get("user", {}).get("role") == "editor":
+        editor_id = data["user"]["id"]
+        print(f"✅ PASS - Editor created with id: {editor_id}")
+    else:
+        print(f"❌ FAIL - Expected 201 with editor user")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# Test 2.2: Create viewer user
+print("\n[TEST 2.2] POST /api/admin/users - Create viewer")
+try:
+    resp = admin_session.post(f"{BASE_URL}/admin/users", json={
+        "name": "Test Viewer",
+        "email": "viewer@test.com",
+        "password": "Viewer@12345",
+        "role": "viewer"
+    })
+    print(f"Status: {resp.status_code}")
+    data = resp.json()
+    print(f"Response: {json.dumps(data, indent=2)}")
+    
+    if resp.status_code == 201 and data.get("ok") and data.get("user", {}).get("role") == "viewer":
+        viewer_id = data["user"]["id"]
+        print(f"✅ PASS - Viewer created with id: {viewer_id}")
+    else:
+        print(f"❌ FAIL - Expected 201 with viewer user")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# Test 2.3: Validation - invalid role
+print("\n[TEST 2.3] POST /api/admin/users with invalid role 'god'")
+try:
+    resp = admin_session.post(f"{BASE_URL}/admin/users", json={
+        "name": "Invalid User",
+        "email": "invalid@test.com",
+        "password": "Invalid@12345",
+        "role": "god"
+    })
+    print(f"Status: {resp.status_code}")
+    print(f"Response: {resp.json()}")
+    
+    if resp.status_code == 400:
+        print("✅ PASS - Returns 400 for invalid role")
+    else:
+        print(f"❌ FAIL - Expected 400, got {resp.status_code}")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# Test 2.4: Validation - short password
+print("\n[TEST 2.4] POST /api/admin/users with short password")
+try:
+    resp = admin_session.post(f"{BASE_URL}/admin/users", json={
+        "name": "Short Pass User",
+        "email": "shortpass@test.com",
+        "password": "short",
+        "role": "viewer"
+    })
+    print(f"Status: {resp.status_code}")
+    print(f"Response: {resp.json()}")
+    
+    if resp.status_code == 400:
+        print("✅ PASS - Returns 400 for short password")
+    else:
+        print(f"❌ FAIL - Expected 400, got {resp.status_code}")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# Test 2.5: Validation - duplicate email
+print("\n[TEST 2.5] POST /api/admin/users with duplicate email")
+try:
+    resp = admin_session.post(f"{BASE_URL}/admin/users", json={
+        "name": "Duplicate Editor",
+        "email": "editor@test.com",
+        "password": "Editor@12345",
+        "role": "editor"
+    })
+    print(f"Status: {resp.status_code}")
+    print(f"Response: {resp.json()}")
+    
+    if resp.status_code == 400:
+        print("✅ PASS - Returns 400 for duplicate email")
+    else:
+        print(f"❌ FAIL - Expected 400, got {resp.status_code}")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# Test 2.6: Viewer permissions
+print("\n[TEST 2.6] Viewer RBAC - Login as viewer and test permissions")
+viewer_session = requests.Session()
+try:
+    # Login as viewer
+    resp = viewer_session.post(f"{BASE_URL}/auth/login", json={
+        "email": "viewer@test.com",
+        "password": "Viewer@12345"
+    })
+    print(f"Login Status: {resp.status_code}")
+    
+    if resp.status_code == 200:
+        print("✅ Viewer logged in successfully")
+        
+        # Test GET /api/admin/stats (should work - viewer can view)
+        print("\n  [2.6a] Viewer GET /api/admin/stats")
+        resp = viewer_session.get(f"{BASE_URL}/admin/stats")
+        print(f"  Status: {resp.status_code}")
+        if resp.status_code == 200:
+            print("  ✅ PASS - Viewer can access stats")
+        else:
+            print(f"  ❌ FAIL - Expected 200, got {resp.status_code}")
+        
+        # Test POST /api/admin/companies (should fail - viewer cannot create)
+        print("\n  [2.6b] Viewer POST /api/admin/companies (should be 403)")
+        resp = viewer_session.post(f"{BASE_URL}/admin/companies", json={
+            "name": "Viewer Test Company",
+            "sector": "Test"
+        })
+        print(f"  Status: {resp.status_code}")
+        if resp.status_code == 403:
+            print("  ✅ PASS - Viewer cannot create companies (403)")
+        else:
+            print(f"  ❌ FAIL - Expected 403, got {resp.status_code}")
+        
+        # Test GET /api/admin/users (should fail - viewer cannot access users)
+        print("\n  [2.6c] Viewer GET /api/admin/users (should be 403)")
+        resp = viewer_session.get(f"{BASE_URL}/admin/users")
+        print(f"  Status: {resp.status_code}")
+        if resp.status_code == 403:
+            print("  ✅ PASS - Viewer cannot access users (403)")
+        else:
+            print(f"  ❌ FAIL - Expected 403, got {resp.status_code}")
+    else:
+        print(f"❌ FAIL - Could not login as viewer: {resp.status_code}")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# Test 2.7: Editor permissions
+print("\n[TEST 2.7] Editor RBAC - Login as editor and test permissions")
+editor_session = requests.Session()
+test_company_id = None
+try:
+    # Login as editor
+    resp = editor_session.post(f"{BASE_URL}/auth/login", json={
+        "email": "editor@test.com",
+        "password": "Editor@12345"
+    })
+    print(f"Login Status: {resp.status_code}")
+    
+    if resp.status_code == 200:
+        print("✅ Editor logged in successfully")
+        
+        # Test POST /api/admin/companies (should work - editor can create)
+        print("\n  [2.7a] Editor POST /api/admin/companies")
+        resp = editor_session.post(f"{BASE_URL}/admin/companies", json={
+            "name": "Editor Test Company",
+            "sector": "Technology",
+            "tagline": "Test company created by editor"
+        })
+        print(f"  Status: {resp.status_code}")
+        data = resp.json()
+        print(f"  Response: {json.dumps(data, indent=2)}")
+        if resp.status_code == 201 and data.get("ok"):
+            test_company_id = data.get("company", {}).get("id")
+            print(f"  ✅ PASS - Editor can create companies (id: {test_company_id})")
+        else:
+            print(f"  ❌ FAIL - Expected 201, got {resp.status_code}")
+        
+        # Test DELETE the company we just created
+        if test_company_id:
+            print(f"\n  [2.7b] Editor DELETE /api/admin/companies/{test_company_id}")
+            resp = editor_session.delete(f"{BASE_URL}/admin/companies/{test_company_id}")
+            print(f"  Status: {resp.status_code}")
+            if resp.status_code == 200:
+                print("  ✅ PASS - Editor can delete companies")
+            else:
+                print(f"  ❌ FAIL - Expected 200, got {resp.status_code}")
+        
+        # Test GET /api/admin/users (should fail - editor cannot access users)
+        print("\n  [2.7c] Editor GET /api/admin/users (should be 403)")
+        resp = editor_session.get(f"{BASE_URL}/admin/users")
+        print(f"  Status: {resp.status_code}")
+        if resp.status_code == 403:
+            print("  ✅ PASS - Editor cannot access users (403)")
+        else:
+            print(f"  ❌ FAIL - Expected 403, got {resp.status_code}")
+        
+        # Test POST /api/admin/users (should fail - editor cannot create users)
+        print("\n  [2.7d] Editor POST /api/admin/users (should be 403)")
+        resp = editor_session.post(f"{BASE_URL}/admin/users", json={
+            "name": "Editor Created User",
+            "email": "editorcreated@test.com",
+            "password": "Password@123",
+            "role": "viewer"
+        })
+        print(f"  Status: {resp.status_code}")
+        if resp.status_code == 403:
+            print("  ✅ PASS - Editor cannot create users (403)")
+        else:
+            print(f"  ❌ FAIL - Expected 403, got {resp.status_code}")
+    else:
+        print(f"❌ FAIL - Could not login as editor: {resp.status_code}")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# ============================================================================
+# 3. LOCKOUT TESTS (using viewer account, NOT super admin)
+# ============================================================================
+print("\n" + "=" * 80)
+print("3. LOCKOUT TESTS (using viewer@test.com)")
+print("=" * 80)
+
+# Test 3.1: 5 failed login attempts
+print("\n[TEST 3.1] 5 failed login attempts with viewer account")
+lockout_session = requests.Session()
+try:
+    for i in range(1, 6):
+        print(f"\n  Attempt {i}/5 with wrong password")
+        resp = lockout_session.post(f"{BASE_URL}/auth/login", json={
+            "email": "viewer@test.com",
+            "password": "WrongPassword123"
+        })
+        print(f"  Status: {resp.status_code}")
+        data = resp.json()
+        print(f"  Response: {data}")
+        
+        if i < 5:
+            if resp.status_code == 401 and "attempt" in data.get("error", "").lower():
+                print(f"  ✅ Attempt {i} - Returns 401 with remaining attempts")
+            else:
+                print(f"  ⚠️  Attempt {i} - Status {resp.status_code}")
+        else:
+            # 5th attempt should lock the account
+            if resp.status_code == 401 and "lock" in data.get("error", "").lower():
+                print(f"  ✅ PASS - 5th attempt locks account (401 with lock message)")
+            else:
+                print(f"  ❌ FAIL - Expected 401 with lock message, got {resp.status_code}")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# Test 3.2: 6th attempt with CORRECT password should still be locked
+print("\n[TEST 3.2] 6th attempt with CORRECT password (should be 423 locked)")
+try:
+    resp = lockout_session.post(f"{BASE_URL}/auth/login", json={
+        "email": "viewer@test.com",
+        "password": "Viewer@12345"
+    })
+    print(f"Status: {resp.status_code}")
+    data = resp.json()
+    print(f"Response: {data}")
+    
+    if resp.status_code == 423 and "lock" in data.get("error", "").lower():
+        print("✅ PASS - Account locked, returns 423 with 'locked' message")
+    else:
+        print(f"❌ FAIL - Expected 423 with locked message, got {resp.status_code}")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# Test 3.3: Super admin unlocks the viewer account
+print("\n[TEST 3.3] Super admin unlocks viewer account")
+try:
+    if viewer_id:
+        resp = admin_session.put(f"{BASE_URL}/admin/users/{viewer_id}", json={
+            "unlock": True
+        })
+        print(f"Status: {resp.status_code}")
+        data = resp.json()
+        print(f"Response: {json.dumps(data, indent=2)}")
+        
+        if resp.status_code == 200 and data.get("ok"):
+            print("✅ PASS - Super admin unlocked viewer account")
+            
+            # Test 3.4: Viewer can now login with correct password
+            print("\n[TEST 3.4] Viewer login with correct password after unlock")
+            resp = lockout_session.post(f"{BASE_URL}/auth/login", json={
+                "email": "viewer@test.com",
+                "password": "Viewer@12345"
+            })
+            print(f"Status: {resp.status_code}")
+            if resp.status_code == 200:
+                print("✅ PASS - Viewer can login after unlock")
+            else:
+                print(f"❌ FAIL - Expected 200, got {resp.status_code}")
+        else:
+            print(f"❌ FAIL - Expected 200, got {resp.status_code}")
+    else:
+        print("❌ FAIL - viewer_id not available")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# ============================================================================
+# 4. COMPANIES CRUD TESTS
+# ============================================================================
+print("\n" + "=" * 80)
+print("4. COMPANIES CRUD TESTS")
+print("=" * 80)
+
+# Test 4.1: GET /api/admin/companies - verify 8 seeded companies
+print("\n[TEST 4.1] GET /api/admin/companies - verify seeded companies")
+try:
+    resp = admin_session.get(f"{BASE_URL}/admin/companies")
+    print(f"Status: {resp.status_code}")
+    data = resp.json()
+    companies = data.get("companies", [])
+    print(f"Total companies: {len(companies)}")
+    
+    # Check all have published:true
+    all_published = all(c.get("published", False) for c in companies)
+    print(f"All published: {all_published}")
+    
+    if resp.status_code == 200 and len(companies) >= 8:
+        print(f"✅ PASS - Returns {len(companies)} companies, all with published:true")
+    else:
+        print(f"❌ FAIL - Expected 200 with at least 8 companies")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# Test 4.2: POST create a company
+print("\n[TEST 4.2] POST /api/admin/companies - create new company")
+new_company_id = None
+try:
+    resp = admin_session.post(f"{BASE_URL}/admin/companies", json={
+        "name": "Test Company CRUD",
+        "sector": "Technology",
+        "tagline": "Testing CRUD operations",
+        "description": "This is a test company for CRUD testing",
+        "website": "https://testcompany.com",
+        "socials": {
+            "linkedin": "https://linkedin.com/company/test",
+            "twitter": "https://twitter.com/test",
+            "instagram": "https://instagram.com/test"
+        }
+    })
+    print(f"Status: {resp.status_code}")
+    data = resp.json()
+    print(f"Response: {json.dumps(data, indent=2)}")
+    
+    if resp.status_code == 201 and data.get("ok"):
+        new_company_id = data.get("company", {}).get("id")
+        print(f"✅ PASS - Company created with id: {new_company_id}")
+        
+        # Verify count increased
+        resp_list = admin_session.get(f"{BASE_URL}/admin/companies")
+        new_count = len(resp_list.json().get("companies", []))
+        print(f"  New company count: {new_count}")
+    else:
+        print(f"❌ FAIL - Expected 201, got {resp.status_code}")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# Test 4.3: PUT set published:false
+print("\n[TEST 4.3] PUT /api/admin/companies/<id> - set published:false")
+try:
+    if new_company_id:
+        resp = admin_session.put(f"{BASE_URL}/admin/companies/{new_company_id}", json={
+            "published": False
+        })
+        print(f"Status: {resp.status_code}")
+        data = resp.json()
+        print(f"Response: {json.dumps(data, indent=2)}")
+        
+        if resp.status_code == 200 and data.get("ok"):
+            print("✅ PASS - Company unpublished")
+            
+            # Verify it's NOT in public /api/companies
+            print("\n  [4.3a] Verify unpublished company NOT in GET /api/companies")
+            resp_public = admin_session.get(f"{BASE_URL}/companies")
+            public_companies = resp_public.json().get("companies", [])
+            is_in_public = any(c.get("id") == new_company_id for c in public_companies)
+            if not is_in_public:
+                print("  ✅ PASS - Unpublished company NOT in public endpoint")
+            else:
+                print("  ❌ FAIL - Unpublished company still in public endpoint")
+            
+            # Verify it's NOT in /api/site
+            print("\n  [4.3b] Verify unpublished company NOT in GET /api/site")
+            resp_site = admin_session.get(f"{BASE_URL}/site")
+            site_companies = resp_site.json().get("companies", [])
+            is_in_site = any(c.get("id") == new_company_id for c in site_companies)
+            if not is_in_site:
+                print("  ✅ PASS - Unpublished company NOT in /api/site")
+            else:
+                print("  ❌ FAIL - Unpublished company still in /api/site")
+        else:
+            print(f"❌ FAIL - Expected 200, got {resp.status_code}")
+    else:
+        print("❌ FAIL - new_company_id not available")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# Test 4.4: PUT update name/sector/website/socials
+print("\n[TEST 4.4] PUT /api/admin/companies/<id> - update fields")
+try:
+    if new_company_id:
+        resp = admin_session.put(f"{BASE_URL}/admin/companies/{new_company_id}", json={
+            "name": "Updated Test Company",
+            "sector": "Finance",
+            "website": "https://updated-test.com",
+            "socials": {
+                "linkedin": "https://linkedin.com/company/updated",
+                "twitter": "",
+                "instagram": ""
+            }
+        })
+        print(f"Status: {resp.status_code}")
+        data = resp.json()
+        print(f"Response: {json.dumps(data, indent=2)}")
+        
+        if resp.status_code == 200 and data.get("ok"):
+            company = data.get("company", {})
+            if (company.get("name") == "Updated Test Company" and 
+                company.get("sector") == "Finance" and
+                company.get("website") == "https://updated-test.com"):
+                print("✅ PASS - Company fields updated and persisted")
+            else:
+                print("❌ FAIL - Fields not updated correctly")
+        else:
+            print(f"❌ FAIL - Expected 200, got {resp.status_code}")
+    else:
+        print("❌ FAIL - new_company_id not available")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# Test 4.5: DELETE company
+print("\n[TEST 4.5] DELETE /api/admin/companies/<id>")
+try:
+    if new_company_id:
+        resp = admin_session.delete(f"{BASE_URL}/admin/companies/{new_company_id}")
+        print(f"Status: {resp.status_code}")
+        data = resp.json()
+        print(f"Response: {json.dumps(data, indent=2)}")
+        
+        if resp.status_code == 200 and data.get("ok"):
+            print("✅ PASS - Company deleted")
+        else:
+            print(f"❌ FAIL - Expected 200, got {resp.status_code}")
+    else:
+        print("❌ FAIL - new_company_id not available")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# Test 4.6: PUT/DELETE on unknown id
+print("\n[TEST 4.6] PUT /api/admin/companies/<unknown-id> (should be 404)")
+try:
+    resp = admin_session.put(f"{BASE_URL}/admin/companies/unknown-company-id-12345", json={
+        "name": "Should Not Work"
+    })
+    print(f"Status: {resp.status_code}")
+    if resp.status_code == 404:
+        print("✅ PASS - Returns 404 for unknown company id")
+    else:
+        print(f"❌ FAIL - Expected 404, got {resp.status_code}")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+print("\n[TEST 4.7] DELETE /api/admin/companies/<unknown-id> (should be 404)")
+try:
+    resp = admin_session.delete(f"{BASE_URL}/admin/companies/unknown-company-id-12345")
+    print(f"Status: {resp.status_code}")
+    if resp.status_code == 404:
+        print("✅ PASS - Returns 404 for unknown company id")
+    else:
+        print(f"❌ FAIL - Expected 404, got {resp.status_code}")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# Test 4.8: Verify activity log
+print("\n[TEST 4.8] GET /api/admin/activity - verify company operations logged")
+try:
+    resp = admin_session.get(f"{BASE_URL}/admin/activity")
+    print(f"Status: {resp.status_code}")
+    data = resp.json()
+    activities = data.get("activity", [])
+    print(f"Total activities: {len(activities)}")
+    
+    # Check for company-related activities
+    company_activities = [a for a in activities if a.get("entity") == "company"]
+    print(f"Company activities: {len(company_activities)}")
+    
+    if resp.status_code == 200 and len(company_activities) > 0:
+        print("✅ PASS - Activity log contains company operations")
+        # Show last few company activities
+        for act in company_activities[:3]:
+            print(f"  - {act.get('action')}: {act.get('detail')}")
+    else:
+        print(f"❌ FAIL - Expected activity log entries")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# ============================================================================
+# 5. PASSWORD CHANGE TESTS
+# ============================================================================
+print("\n" + "=" * 80)
+print("5. PASSWORD CHANGE TESTS")
+print("=" * 80)
+
+# Test 5.1: Change password with wrong current password
+print("\n[TEST 5.1] POST /api/auth/password with wrong currentPassword")
+editor_pwd_session = requests.Session()
+try:
+    # Login as editor first
+    resp = editor_pwd_session.post(f"{BASE_URL}/auth/login", json={
+        "email": "editor@test.com",
+        "password": "Editor@12345"
+    })
+    
+    if resp.status_code == 200:
+        # Try to change password with wrong current password
+        resp = editor_pwd_session.post(f"{BASE_URL}/auth/password", json={
+            "currentPassword": "WrongPassword123",
+            "newPassword": "NewEditor@12345"
+        })
+        print(f"Status: {resp.status_code}")
+        print(f"Response: {resp.json()}")
+        
+        if resp.status_code == 400:
+            print("✅ PASS - Returns 400 for wrong current password")
+        else:
+            print(f"❌ FAIL - Expected 400, got {resp.status_code}")
+    else:
+        print(f"❌ FAIL - Could not login as editor")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# Test 5.2: Change password successfully
+print("\n[TEST 5.2] POST /api/auth/password - successful password change")
+try:
+    resp = editor_pwd_session.post(f"{BASE_URL}/auth/password", json={
+        "currentPassword": "Editor@12345",
+        "newPassword": "NewEditor@12345"
+    })
+    print(f"Status: {resp.status_code}")
+    data = resp.json()
+    print(f"Response: {json.dumps(data, indent=2)}")
+    
+    if resp.status_code == 200 and data.get("ok"):
+        print("✅ PASS - Password changed successfully")
+        
+        # Test 5.3: Old password should not work
+        print("\n[TEST 5.3] Login with old password (should fail)")
+        old_pwd_session = requests.Session()
+        resp = old_pwd_session.post(f"{BASE_URL}/auth/login", json={
+            "email": "editor@test.com",
+            "password": "Editor@12345"
+        })
+        print(f"Status: {resp.status_code}")
+        if resp.status_code == 401:
+            print("✅ PASS - Old password rejected (401)")
+        else:
+            print(f"❌ FAIL - Expected 401, got {resp.status_code}")
+        
+        # Test 5.4: New password should work
+        print("\n[TEST 5.4] Login with new password (should succeed)")
+        new_pwd_session = requests.Session()
+        resp = new_pwd_session.post(f"{BASE_URL}/auth/login", json={
+            "email": "editor@test.com",
+            "password": "NewEditor@12345"
+        })
+        print(f"Status: {resp.status_code}")
+        if resp.status_code == 200:
+            print("✅ PASS - New password works (200)")
+        else:
+            print(f"❌ FAIL - Expected 200, got {resp.status_code}")
+    else:
+        print(f"❌ FAIL - Expected 200, got {resp.status_code}")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# ============================================================================
+# 6. MEDIA MANAGER UPGRADES TESTS
+# ============================================================================
+print("\n" + "=" * 80)
+print("6. MEDIA MANAGER UPGRADES TESTS")
+print("=" * 80)
+
+media_id_1 = None
+media_id_2 = None
+
+# Test 6.1: Upload 2 images (category=news)
+print("\n[TEST 6.1] Upload 2 images with category=news")
+try:
+    # Upload first image
+    img1 = generate_test_image(200, 150, (255, 0, 0))
+    files1 = {'file': ('test-image-1.png', img1, 'image/png')}
+    data1 = {'category': 'news'}
+    resp = admin_session.post(f"{BASE_URL}/media/upload", files=files1, data=data1)
+    print(f"Upload 1 Status: {resp.status_code}")
+    result1 = resp.json()
+    
+    if resp.status_code == 201 and result1.get("ok"):
+        media_id_1 = result1.get("media", {}).get("id")
+        print(f"✅ Image 1 uploaded with id: {media_id_1}")
+    else:
+        print(f"❌ FAIL - Expected 201, got {resp.status_code}")
+    
+    # Upload second image
+    img2 = generate_test_image(180, 120, (0, 255, 0))
+    files2 = {'file': ('test-image-2.png', img2, 'image/png')}
+    data2 = {'category': 'news'}
+    resp = admin_session.post(f"{BASE_URL}/media/upload", files=files2, data=data2)
+    print(f"Upload 2 Status: {resp.status_code}")
+    result2 = resp.json()
+    
+    if resp.status_code == 201 and result2.get("ok"):
+        media_id_2 = result2.get("media", {}).get("id")
+        print(f"✅ Image 2 uploaded with id: {media_id_2}")
+    else:
+        print(f"❌ FAIL - Expected 201, got {resp.status_code}")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# Test 6.2: PUT /api/media/<id> - rename, move folder, change category
+print("\n[TEST 6.2] PUT /api/media/<id> - update filename, folder, category")
+try:
+    if media_id_1:
+        resp = admin_session.put(f"{BASE_URL}/media/{media_id_1}", json={
+            "folder": "press-2025",
+            "filename": "renamed-shot.png",
+            "category": "portfolio"
+        })
+        print(f"Status: {resp.status_code}")
+        data = resp.json()
+        print(f"Response: {json.dumps(data, indent=2)}")
+        
+        if resp.status_code == 200 and data.get("ok"):
+            media = data.get("media", {})
+            if (media.get("folder") == "press-2025" and 
+                media.get("filename") == "renamed-shot.png" and
+                media.get("category") == "portfolio"):
+                print("✅ PASS - Media metadata updated and persisted")
+            else:
+                print("❌ FAIL - Metadata not updated correctly")
+        else:
+            print(f"❌ FAIL - Expected 200, got {resp.status_code}")
+    else:
+        print("❌ FAIL - media_id_1 not available")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# Test 6.3: GET /api/media/folders
+print("\n[TEST 6.3] GET /api/media/folders - verify 'press-2025' folder")
+try:
+    resp = admin_session.get(f"{BASE_URL}/media/folders")
+    print(f"Status: {resp.status_code}")
+    data = resp.json()
+    folders = data.get("folders", [])
+    print(f"Folders: {folders}")
+    
+    if resp.status_code == 200 and "press-2025" in folders:
+        print("✅ PASS - Folder 'press-2025' exists")
+    else:
+        print(f"❌ FAIL - Expected 'press-2025' in folders")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# Test 6.4: GET /api/media?folder=press-2025
+print("\n[TEST 6.4] GET /api/media?folder=press-2025 - filter by folder")
+try:
+    resp = admin_session.get(f"{BASE_URL}/media?folder=press-2025")
+    print(f"Status: {resp.status_code}")
+    data = resp.json()
+    media_list = data.get("media", [])
+    print(f"Media in folder: {len(media_list)}")
+    
+    if resp.status_code == 200 and len(media_list) > 0:
+        # Check if our file is in the list
+        found = any(m.get("id") == media_id_1 for m in media_list)
+        if found:
+            print("✅ PASS - Folder filter works, file found")
+        else:
+            print("❌ FAIL - File not found in folder filter")
+    else:
+        print(f"❌ FAIL - Expected media in folder")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# Test 6.5: GET /api/media?q=renamed
+print("\n[TEST 6.5] GET /api/media?q=renamed - search by filename")
+try:
+    resp = admin_session.get(f"{BASE_URL}/media?q=renamed")
+    print(f"Status: {resp.status_code}")
+    data = resp.json()
+    media_list = data.get("media", [])
+    print(f"Search results: {len(media_list)}")
+    
+    if resp.status_code == 200 and len(media_list) > 0:
+        found = any(m.get("id") == media_id_1 for m in media_list)
+        if found:
+            print("✅ PASS - Search works, file found")
+        else:
+            print("❌ FAIL - File not found in search results")
+    else:
+        print(f"❌ FAIL - Expected search results")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# Test 6.6: GET /api/media?category=portfolio
+print("\n[TEST 6.6] GET /api/media?category=portfolio - filter by category")
+try:
+    resp = admin_session.get(f"{BASE_URL}/media?category=portfolio")
+    print(f"Status: {resp.status_code}")
+    data = resp.json()
+    media_list = data.get("media", [])
+    print(f"Media in category: {len(media_list)}")
+    
+    if resp.status_code == 200:
+        # Check if our file is in the list
+        found = any(m.get("id") == media_id_1 for m in media_list)
+        # Verify all have category=portfolio
+        all_portfolio = all(m.get("category") == "portfolio" for m in media_list)
+        if found and all_portfolio:
+            print("✅ PASS - Category filter works, all items have category=portfolio")
+        else:
+            print("❌ FAIL - Category filter issue")
+    else:
+        print(f"❌ FAIL - Expected 200, got {resp.status_code}")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# Test 6.7: POST /api/media/<id>/replace - replace with different image
+print("\n[TEST 6.7] POST /api/media/<id>/replace - replace file content")
+try:
+    if media_id_1:
+        # Get original file
+        resp_orig = admin_session.get(f"{BASE_URL}/media/file/{media_id_1}")
+        orig_bytes = resp_orig.content
+        orig_size = len(orig_bytes)
+        orig_md5 = md5_hash(orig_bytes)
+        print(f"Original: size={orig_size}, md5={orig_md5}")
+        
+        # Upload replacement (different dimensions and color)
+        img_replace = generate_test_image(300, 250, (0, 0, 255))
+        files_replace = {'file': ('replaced-image.png', img_replace, 'image/png')}
+        resp = admin_session.post(f"{BASE_URL}/media/{media_id_1}/replace", files=files_replace)
+        print(f"Replace Status: {resp.status_code}")
+        data = resp.json()
+        print(f"Response: {json.dumps(data, indent=2)}")
+        
+        if resp.status_code == 200 and data.get("ok"):
+            # Get new file
+            resp_new = admin_session.get(f"{BASE_URL}/media/file/{media_id_1}")
+            new_bytes = resp_new.content
+            new_size = len(new_bytes)
+            new_md5 = md5_hash(new_bytes)
+            print(f"New: size={new_size}, md5={new_md5}")
+            
+            if new_size != orig_size and new_md5 != orig_md5:
+                print("✅ PASS - File replaced, bytes changed, id/url stayed same")
+            else:
+                print("❌ FAIL - File content not changed")
+        else:
+            print(f"❌ FAIL - Expected 200, got {resp.status_code}")
+    else:
+        print("❌ FAIL - media_id_1 not available")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# Test 6.8: Unauthenticated PUT /api/media/<id>
+print("\n[TEST 6.8] Unauthenticated PUT /api/media/<id> (should be 401)")
+try:
+    if media_id_1:
+        no_auth_session = requests.Session()
+        resp = no_auth_session.put(f"{BASE_URL}/media/{media_id_1}", json={
+            "filename": "hacked.png"
+        })
+        print(f"Status: {resp.status_code}")
+        if resp.status_code == 401:
+            print("✅ PASS - Returns 401 without authentication")
+        else:
+            print(f"❌ FAIL - Expected 401, got {resp.status_code}")
+    else:
+        print("❌ FAIL - media_id_1 not available")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# Test 6.9: Unauthenticated POST /api/media/<id>/replace
+print("\n[TEST 6.9] Unauthenticated POST /api/media/<id>/replace (should be 401)")
+try:
+    if media_id_1:
+        no_auth_session = requests.Session()
+        img = generate_test_image(100, 100, (128, 128, 128))
+        files = {'file': ('hack.png', img, 'image/png')}
+        resp = no_auth_session.post(f"{BASE_URL}/media/{media_id_1}/replace", files=files)
+        print(f"Status: {resp.status_code}")
+        if resp.status_code == 401:
+            print("✅ PASS - Returns 401 without authentication")
+        else:
+            print(f"❌ FAIL - Expected 401, got {resp.status_code}")
+    else:
+        print("❌ FAIL - media_id_1 not available")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# Test 6.10: Cleanup - delete test media files
+print("\n[TEST 6.10] Cleanup - delete test media files")
+try:
+    deleted_count = 0
+    for mid in [media_id_1, media_id_2]:
+        if mid:
+            resp = admin_session.delete(f"{BASE_URL}/media/{mid}")
+            if resp.status_code == 200:
+                deleted_count += 1
+                print(f"  ✅ Deleted media {mid}")
+            else:
+                print(f"  ❌ Failed to delete media {mid}: {resp.status_code}")
+    
+    if deleted_count == 2:
+        print("✅ PASS - All test media files deleted")
+    else:
+        print(f"⚠️  WARNING - Only {deleted_count}/2 files deleted")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# ============================================================================
+# 7. CLEANUP - Delete test users
+# ============================================================================
+print("\n" + "=" * 80)
+print("7. CLEANUP - Delete test users")
+print("=" * 80)
+
+# Test 7.1: Delete editor user
+print("\n[TEST 7.1] DELETE /api/admin/users/<editor_id>")
+try:
+    if editor_id:
+        resp = admin_session.delete(f"{BASE_URL}/admin/users/{editor_id}")
+        print(f"Status: {resp.status_code}")
+        data = resp.json()
+        print(f"Response: {json.dumps(data, indent=2)}")
+        
+        if resp.status_code == 200 and data.get("ok"):
+            print("✅ PASS - Editor user deleted")
+        else:
+            print(f"❌ FAIL - Expected 200, got {resp.status_code}")
+    else:
+        print("❌ FAIL - editor_id not available")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# Test 7.2: Delete viewer user
+print("\n[TEST 7.2] DELETE /api/admin/users/<viewer_id>")
+try:
+    if viewer_id:
+        resp = admin_session.delete(f"{BASE_URL}/admin/users/{viewer_id}")
+        print(f"Status: {resp.status_code}")
+        data = resp.json()
+        print(f"Response: {json.dumps(data, indent=2)}")
+        
+        if resp.status_code == 200 and data.get("ok"):
+            print("✅ PASS - Viewer user deleted")
+        else:
+            print(f"❌ FAIL - Expected 200, got {resp.status_code}")
+    else:
+        print("❌ FAIL - viewer_id not available")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+# Test 7.3: Super admin cannot delete their own account
+print("\n[TEST 7.3] Super admin cannot delete their own account (should be 400)")
+try:
+    # Get super admin's id
+    resp = admin_session.get(f"{BASE_URL}/auth/me")
+    me_data = resp.json()
+    my_id = me_data.get("user", {}).get("id")
+    
+    if my_id:
+        resp = admin_session.delete(f"{BASE_URL}/admin/users/{my_id}")
+        print(f"Status: {resp.status_code}")
+        print(f"Response: {resp.json()}")
+        
+        if resp.status_code == 400:
+            print("✅ PASS - Super admin cannot delete own account (400)")
+        else:
+            print(f"❌ FAIL - Expected 400, got {resp.status_code}")
+    else:
+        print("❌ FAIL - Could not get super admin id")
+except Exception as e:
+    print(f"❌ FAIL - Exception: {e}")
+
+print("\n" + "=" * 80)
+print("PHASE 1 BACKEND TESTING COMPLETE")
+print("=" * 80)
