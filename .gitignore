@@ -87,3 +87,7 @@ node_modules/@next/swc-linux-arm64-musl/next-swc.linux-arm64-musl.node
 credentials.json
 *.key
 .credentials
+
+# Generated source archive
+public/the-world-group-source.zip
+backend_test_output.log
