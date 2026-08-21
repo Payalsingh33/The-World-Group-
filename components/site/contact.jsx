@@ -7,7 +7,9 @@ import { SectionHeading, Reveal, Eyebrow } from './primitives'
 
 const SUBJECTS = ['General enquiry', 'Investor relations', 'Partnership', 'Media & press', 'Careers']
 
-export default function Contact() {
+export default function Contact({ content, settings }) {
+  const c = content || {}
+  const st = { ...SITE.contact, ...(settings || {}) }
   const [form, setForm] = useState({ name: '', email: '', company: '', subject: SUBJECTS[0], message: '' })
   const [state, setState] = useState('idle')
   const [error, setError] = useState('')
@@ -44,10 +46,11 @@ export default function Contact() {
           eyebrow="Contact"
           title={
             <>
-              Let&rsquo;s begin a <span className="italic text-royal dark:text-gold">conversation.</span>
+              {c.title || 'Let\u2019s begin a'}{' '}
+              <span className="italic text-royal dark:text-gold">{c.highlight || 'conversation.'}</span>
             </>
           }
-          lead="Whether you represent capital, government, or a company seeking a partner for the long term — our group office will route your enquiry to the right leadership team within two business days."
+          lead={c.lead}
         />
 
         <div className="mt-14 grid gap-7 lg:grid-cols-12">
@@ -152,26 +155,33 @@ export default function Contact() {
                 <div className="mt-6 space-y-5 text-[13.5px]">
                   <div className="flex gap-3.5">
                     <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-gold" />
-                    <span className="text-white/75">{SITE.contact.hq}</span>
+                    <span className="text-white/75">{st.address || SITE.contact.hq}</span>
                   </div>
                   <div className="flex gap-3.5">
                     <Phone className="mt-0.5 h-4 w-4 shrink-0 text-gold" />
-                    <span className="text-white/75">{SITE.contact.phone}</span>
+                    <span className="text-white/75">{st.phone}</span>
                   </div>
                   <div className="flex gap-3.5">
                     <Mail className="mt-0.5 h-4 w-4 shrink-0 text-gold" />
                     <span className="text-white/75">
-                      {SITE.contact.email}
+                      {st.email}
                       <br />
-                      {SITE.contact.press}
+                      {st.pressEmail || SITE.contact.press}
                     </span>
                   </div>
                 </div>
                 <div className="mt-8 flex gap-3 border-t border-white/12 pt-6">
-                  {[Linkedin, Twitter, Youtube, Instagram].map((Icon, i) => (
+                  {[
+                    [Linkedin, st.socials?.linkedin],
+                    [Twitter, st.socials?.twitter],
+                    [Youtube, st.socials?.youtube],
+                    [Instagram, st.socials?.instagram],
+                  ].map(([Icon, href], i) => (
                     <a
                       key={i}
-                      href="#"
+                      href={href || '#'}
+                      target="_blank"
+                      rel="noreferrer"
                       aria-label="Social link"
                       className="grid h-10 w-10 place-items-center rounded-full border border-white/15 text-white/70 transition-all duration-400 hover:border-gold hover:bg-gold hover:text-navy"
                     >
@@ -186,7 +196,7 @@ export default function Contact() {
               <div className="overflow-hidden rounded-[26px] border border-navy/8 dark:border-white/10">
                 <iframe
                   title="Group headquarters map"
-                  src="https://www.google.com/maps?q=Mayfair,London,UK&output=embed"
+                  src={`https://www.google.com/maps?q=${encodeURIComponent(st.mapsQuery || 'Mayfair,London,UK')}&output=embed`}
                   className="h-[260px] w-full grayscale-[35%] transition-all duration-700 hover:grayscale-0"
                   loading="lazy"
                 />

@@ -3,6 +3,13 @@ import { MongoClient, GridFSBucket, ObjectId } from 'mongodb'
 import { v4 as uuidv4 } from 'uuid'
 import { COMPANIES, NEWS, POSITIONS, STATS, OFFICES } from '@/lib/site-data'
 import {
+  CONTENT_SECTIONS,
+  DEFAULT_SETTINGS,
+  ENQUIRY_STATUSES,
+  allDefaults,
+  defaultsFor,
+} from '@/lib/content-schema'
+import {
   COOKIE,
   ROLES,
   login as doLogin,
@@ -17,6 +24,20 @@ import {
   cookieOptions,
   httpError,
 } from '@/lib/server/auth'
+
+async function mergedContent(db) {
+  const overrides = await db.collection('content').find({}).toArray()
+  const map = allDefaults()
+  for (const o of overrides) {
+    if (map[o.key]) map[o.key] = { ...map[o.key], ...(o.data || {}) }
+  }
+  return map
+}
+
+async function mergedSettings(db) {
+  const doc = await db.collection('settings').findOne({ key: 'site' })
+  return { ...DEFAULT_SETTINGS, ...(doc?.data || {}), socials: { ...DEFAULT_SETTINGS.socials, ...(doc?.data?.socials || {}) } }
+}
 
 const tokenOf = (request) => request.cookies?.get?.(COOKIE)?.value || null
 
@@ -195,6 +216,53 @@ export async function GET(request, ctx) {
         return json({ companies: clean(docs) })
       }
 
+      if (path === 'admin/content') {
+        return json({ sections: CONTENT_SECTIONS, content: await mergedContent(db) })
+      }
+
+      if (path === 'admin/leadership') {
+        const docs = await db.collection('leadership').find({}).sort({ order: 1 }).toArray()
+        return json({ leadership: clean(docs) })
+      }
+
+      if (path === 'admin/news') {
+        const docs = await db.collection('news').find({}).sort({ date: -1 }).toArray()
+        return json({ news: clean(docs) })
+      }
+
+      if (path === 'admin/enquiries') {
+        const status = new URL(request.url).searchParams.get('status')
+        const q = status && status !== 'all' ? { status } : {}
+        const docs = await db.collection('enquiries').find(q).sort({ createdAt: -1 }).limit(300).toArray()
+        const counts = await db
+          .collection('enquiries')
+          .aggregate([{ $group: { _id: '$status', n: { $sum: 1 } } }])
+          .toArray()
+        return json({
+          enquiries: clean(docs),
+          counts: counts.reduce((a, r) => ({ ...a, [r._id || 'new']: r.n }), {}),
+        })
+      }
+
+      if (path === 'admin/applications') {
+        const docs = await db.collection('applications').find({}).sort({ createdAt: -1 }).limit(300).toArray()
+        return json({ applications: clean(docs) })
+      }
+
+      if (path === 'admin/subscribers') {
+        const docs = await db.collection('subscribers').find({}).sort({ createdAt: -1 }).limit(500).toArray()
+        return json({ subscribers: clean(docs) })
+      }
+
+      if (path === 'admin/links') {
+        const docs = await db.collection('links').find({}).sort({ order: 1 }).toArray()
+        return json({ links: clean(docs) })
+      }
+
+      if (path === 'admin/settings') {
+        return json({ settings: await mergedSettings(db) })
+      }
+
       if (path === 'admin/users') {
         await requireUser(db, tokenOf(request), 'super_admin')
         const docs = await db.collection('users').find({}).sort({ createdAt: 1 }).toArray()
@@ -206,11 +274,35 @@ export async function GET(request, ctx) {
 
     await ensureSeed(db)
 
+    if (path === 'content') {
+      return json({ content: await mergedContent(db) })
+    }
+
+    if (path === 'settings') {
+      return json({ settings: await mergedSettings(db) })
+    }
+
+    if (path === 'leadership') {
+      const docs = await db.collection('leadership').find({ published: { $ne: false } }).sort({ order: 1 }).toArray()
+      return json({ leadership: clean(docs) })
+    }
+
+    if (path === 'links') {
+      const docs = await db.collection('links').find({ published: { $ne: false } }).sort({ order: 1 }).toArray()
+      return json({ links: clean(docs) })
+    }
+
     if (path === 'site') {
       const [companies, news, positions] = await Promise.all([
         db.collection('companies').find({ published: { $ne: false } }).sort({ order: 1 }).toArray(),
         db.collection('news').find({ published: { $ne: false } }).sort({ date: -1 }).toArray(),
         db.collection('positions').find({}).toArray(),
+      ])
+      const [content, settings, leadership, links] = await Promise.all([
+        mergedContent(db),
+        mergedSettings(db),
+        db.collection('leadership').find({ published: { $ne: false } }).sort({ order: 1 }).toArray(),
+        db.collection('links').find({ published: { $ne: false } }).sort({ order: 1 }).toArray(),
       ])
       return json({
         companies: clean(companies),
@@ -218,6 +310,10 @@ export async function GET(request, ctx) {
         positions: clean(positions),
         stats: STATS,
         offices: OFFICES,
+        content,
+        settings,
+        leadership: clean(leadership),
+        links: clean(links),
       })
     }
 
@@ -353,6 +449,67 @@ export async function POST(request, ctx) {
       await db.collection('companies').insertOne({ ...doc })
       await logActivity(db, me, 'Created company', 'company', doc.id, doc.name)
       return json({ ok: true, company: doc }, 201)
+    }
+
+    if (path === 'admin/leadership') {
+      const me = await requireUser(db, tokenOf(request), 'editor')
+      if (!body.name) throw httpError(400, 'Name is required')
+      const count = await db.collection('leadership').countDocuments()
+      const doc = {
+        id: uuidv4(),
+        name: body.name,
+        role: body.role || '',
+        category: body.category || 'Senior Management',
+        bio: body.bio || '',
+        image: body.image || '/images/chairman.webp',
+        linkedin: body.linkedin || '',
+        published: body.published !== false,
+        order: Number.isFinite(body.order) ? body.order : count,
+        createdAt: new Date(),
+      }
+      await db.collection('leadership').insertOne({ ...doc })
+      await logActivity(db, me, 'Added leader', 'leadership', doc.id, `${doc.name} — ${doc.category}`)
+      return json({ ok: true, leader: doc }, 201)
+    }
+
+    if (path === 'admin/news') {
+      const me = await requireUser(db, tokenOf(request), 'editor')
+      if (!body.title) throw httpError(400, 'Title is required')
+      const doc = {
+        id: uuidv4(),
+        title: body.title,
+        category: body.category || 'Press Release',
+        excerpt: body.excerpt || '',
+        date: body.date || new Date().toISOString().slice(0, 10),
+        readTime: body.readTime || '3 min read',
+        image: body.image || '/images/news-1-green-hydrogen.webp',
+        featured: !!body.featured,
+        published: body.published !== false,
+        createdAt: new Date(),
+      }
+      if (doc.featured) await db.collection('news').updateMany({}, { $set: { featured: false } })
+      await db.collection('news').insertOne({ ...doc })
+      await logActivity(db, me, 'Created news article', 'news', doc.id, doc.title)
+      return json({ ok: true, article: doc }, 201)
+    }
+
+    if (path === 'admin/links') {
+      const me = await requireUser(db, tokenOf(request), 'editor')
+      if (!body.label || !body.url) throw httpError(400, 'Label and URL are required')
+      const count = await db.collection('links').countDocuments()
+      const doc = {
+        id: uuidv4(),
+        label: body.label,
+        url: body.url,
+        group: body.group || 'Quick links',
+        companyId: body.companyId || '',
+        published: body.published !== false,
+        order: Number.isFinite(body.order) ? body.order : count,
+        createdAt: new Date(),
+      }
+      await db.collection('links').insertOne({ ...doc })
+      await logActivity(db, me, 'Added link', 'link', doc.id, `${doc.label} → ${doc.url}`)
+      return json({ ok: true, link: doc }, 201)
     }
 
     if (path === 'admin/users') {
@@ -569,6 +726,100 @@ export async function PUT(request, ctx) {
     const body = await request.json().catch(() => ({}))
     const db = await getDb()
 
+    if (path.startsWith('admin/content/')) {
+      const me = await requireUser(db, tokenOf(request), 'editor')
+      const key = path.replace('admin/content/', '')
+      const section = CONTENT_SECTIONS.find((sec) => sec.key === key)
+      if (!section) throw httpError(404, `Unknown content section: ${key}`)
+      const allowed = section.fields.map((f) => f.name)
+      const data = {}
+      for (const k of allowed) if (k in (body.data || body)) data[k] = (body.data || body)[k]
+      await db
+        .collection('content')
+        .updateOne({ key }, { $set: { key, data, updatedAt: new Date(), updatedBy: me.name } }, { upsert: true })
+      await logActivity(db, me, 'Updated page content', 'content', key, section.label)
+      return json({ ok: true, key, data: { ...defaultsFor(key), ...data } })
+    }
+
+    if (path === 'admin/settings') {
+      const me = await requireUser(db, tokenOf(request), 'super_admin')
+      const current = await mergedSettings(db)
+      const data = { ...current, ...(body.settings || body) }
+      await db
+        .collection('settings')
+        .updateOne({ key: 'site' }, { $set: { key: 'site', data, updatedAt: new Date() } }, { upsert: true })
+      await logActivity(db, me, 'Updated website settings', 'settings', 'site')
+      return json({ ok: true, settings: data })
+    }
+
+    if (path.startsWith('admin/leadership/')) {
+      const me = await requireUser(db, tokenOf(request), 'editor')
+      const id = path.replace('admin/leadership/', '')
+      const $set = { updatedAt: new Date() }
+      for (const k of ['name', 'role', 'category', 'bio', 'image', 'linkedin', 'published', 'order']) {
+        if (k in body) $set[k] = body[k]
+      }
+      const res = await db.collection('leadership').updateOne({ id }, { $set })
+      if (!res.matchedCount) throw httpError(404, 'Leader not found')
+      const doc = await db.collection('leadership').findOne({ id })
+      await logActivity(db, me, 'Updated leader', 'leadership', id, doc?.name || '')
+      return json({ ok: true, leader: clean([doc])[0] })
+    }
+
+    if (path.startsWith('admin/news/')) {
+      const me = await requireUser(db, tokenOf(request), 'editor')
+      const id = path.replace('admin/news/', '')
+      const $set = { updatedAt: new Date() }
+      for (const k of ['title', 'category', 'excerpt', 'date', 'readTime', 'image', 'featured', 'published']) {
+        if (k in body) $set[k] = body[k]
+      }
+      if (body.featured) await db.collection('news').updateMany({ id: { $ne: id } }, { $set: { featured: false } })
+      const res = await db.collection('news').updateOne({ id }, { $set })
+      if (!res.matchedCount) throw httpError(404, 'Article not found')
+      const doc = await db.collection('news').findOne({ id })
+      await logActivity(db, me, 'Updated news article', 'news', id, doc?.title || '')
+      return json({ ok: true, article: clean([doc])[0] })
+    }
+
+    if (path.startsWith('admin/enquiries/')) {
+      const me = await requireUser(db, tokenOf(request), 'editor')
+      const id = path.replace('admin/enquiries/', '')
+      const $set = { updatedAt: new Date() }
+      if (body.status) {
+        if (!ENQUIRY_STATUSES.includes(body.status)) throw httpError(400, 'Invalid status')
+        $set.status = body.status
+      }
+      if ('note' in body) $set.note = body.note
+      const res = await db.collection('enquiries').updateOne({ id }, { $set })
+      if (!res.matchedCount) throw httpError(404, 'Enquiry not found')
+      const doc = await db.collection('enquiries').findOne({ id })
+      await logActivity(db, me, `Enquiry marked ${$set.status || 'updated'}`, 'enquiry', id, doc?.email || '')
+      return json({ ok: true, enquiry: clean([doc])[0] })
+    }
+
+    if (path.startsWith('admin/applications/')) {
+      const me = await requireUser(db, tokenOf(request), 'editor')
+      const id = path.replace('admin/applications/', '')
+      const $set = { updatedAt: new Date() }
+      if (body.status) $set.status = body.status
+      const res = await db.collection('applications').updateOne({ id }, { $set })
+      if (!res.matchedCount) throw httpError(404, 'Application not found')
+      await logActivity(db, me, 'Updated application', 'application', id, body.status || '')
+      return json({ ok: true })
+    }
+
+    if (path.startsWith('admin/links/')) {
+      const me = await requireUser(db, tokenOf(request), 'editor')
+      const id = path.replace('admin/links/', '')
+      const $set = { updatedAt: new Date() }
+      for (const k of ['label', 'url', 'group', 'companyId', 'published', 'order']) if (k in body) $set[k] = body[k]
+      const res = await db.collection('links').updateOne({ id }, { $set })
+      if (!res.matchedCount) throw httpError(404, 'Link not found')
+      const doc = await db.collection('links').findOne({ id })
+      await logActivity(db, me, 'Updated link', 'link', id, doc?.label || '')
+      return json({ ok: true, link: clean([doc])[0] })
+    }
+
     if (path.startsWith('admin/companies/')) {
       const me = await requireUser(db, tokenOf(request), 'editor')
       const id = path.replace('admin/companies/', '')
@@ -654,14 +905,31 @@ export async function DELETE(request, ctx) {
   try {
     const db = await getDb()
 
-    if (path.startsWith('admin/companies/')) {
+    if (path.startsWith('admin/content/')) {
       const me = await requireUser(db, tokenOf(request), 'editor')
-      const id = path.replace('admin/companies/', '')
-      const doc = await db.collection('companies').findOne({ id })
-      if (!doc) throw httpError(404, 'Company not found')
-      await db.collection('companies').deleteOne({ id })
-      await logActivity(db, me, 'Deleted company', 'company', id, doc.name)
-      return json({ ok: true, deleted: id })
+      const key = path.replace('admin/content/', '')
+      await db.collection('content').deleteOne({ key })
+      await logActivity(db, me, 'Reset content to default', 'content', key)
+      return json({ ok: true, key, data: defaultsFor(key) })
+    }
+
+    const simple = [
+      ['admin/leadership/', 'leadership', 'name', 'Removed leader'],
+      ['admin/news/', 'news', 'title', 'Deleted news article'],
+      ['admin/links/', 'links', 'label', 'Deleted link'],
+      ['admin/enquiries/', 'enquiries', 'email', 'Deleted enquiry'],
+      ['admin/companies/', 'companies', 'name', 'Deleted company'],
+    ]
+    for (const [prefix, collection, labelField, action] of simple) {
+      if (path.startsWith(prefix)) {
+        const me = await requireUser(db, tokenOf(request), 'editor')
+        const id = path.replace(prefix, '')
+        const doc = await db.collection(collection).findOne({ id })
+        if (!doc) throw httpError(404, 'Record not found')
+        await db.collection(collection).deleteOne({ id })
+        await logActivity(db, me, action, collection, id, doc[labelField] || '')
+        return json({ ok: true, deleted: id })
+      }
     }
 
     if (path.startsWith('admin/users/')) {
@@ -677,20 +945,22 @@ export async function DELETE(request, ctx) {
     }
 
     if (path.startsWith('media/')) {
+      const me = await requireUser(db, tokenOf(request), 'editor')
       const id = path.replace('media/', '')
       const meta = await db.collection('media').findOne({ id })
-      if (!meta) return json({ error: 'File not found' }, 404)
+      if (!meta) throw httpError(404, 'File not found')
       const files = await db.collection('media.files').find({ 'metadata.mediaId': id }).toArray()
       const bucket = bucketFor(db)
       for (const f of files) await bucket.delete(f._id).catch(() => {})
       await db.collection('media').deleteOne({ id })
+      await logActivity(db, me, 'Deleted file', 'media', id, meta.filename || '')
       return json({ ok: true, deleted: id })
     }
+
     return json({ error: `Unknown route: /api/${path}` }, 404)
   } catch (err) {
     return json({ error: err.message || 'Internal error' }, err.status || 500)
   }
 }
-
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'

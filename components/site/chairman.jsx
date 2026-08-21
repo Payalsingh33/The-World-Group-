@@ -4,8 +4,8 @@ import { Quote } from 'lucide-react'
 import { SITE, IMAGES } from '@/lib/site-data'
 import { Reveal, Eyebrow } from './primitives'
 
-export default function Chairman() {
-  const c = SITE.chairman
+export default function Chairman({ content, leadership = [] }) {
+  const c = { ...SITE.chairman, ...(content || {}) }
   return (
     <section id="leadership" className="relative overflow-hidden bg-navy py-24 lg:py-32">
       <div className="absolute inset-0 bg-[radial-gradient(90%_70%_at_75%_10%,rgba(18,60,105,0.6),transparent_65%)]" />
@@ -19,7 +19,7 @@ export default function Chairman() {
               <div className="absolute -inset-3 rounded-[30px] border border-gold/25" />
               <div className="relative overflow-hidden rounded-[26px]">
                 <img
-                  src={IMAGES.chairman}
+                  src={c.image || IMAGES.chairman}
                   alt={c.name}
                   loading="lazy"
                   className="h-[480px] w-full object-cover object-top grayscale-[25%] transition-all duration-[1200ms] hover:grayscale-0"
@@ -31,8 +31,8 @@ export default function Chairman() {
                 </div>
               </div>
               <div className="absolute -bottom-6 -right-4 rounded-2xl border border-white/12 bg-white/[0.07] px-5 py-4 backdrop-blur-xl">
-                <div className="font-display text-2xl text-gold">21</div>
-                <div className="text-[10px] uppercase tracking-[0.2em] text-white/55">Years as chairman</div>
+                <div className="font-display text-2xl text-gold">{c.yearsBadge || '21'}</div>
+                <div className="text-[10px] uppercase tracking-[0.2em] text-white/55">{c.badgeLabel || 'Years as chairman'}</div>
               </div>
             </div>
           </Reveal>
@@ -49,7 +49,7 @@ export default function Chairman() {
                   &ldquo;{c.quote}&rdquo;
                 </blockquote>
                 <div className="mt-8 space-y-4">
-                  {c.body.map((p, i) => (
+                  {(Array.isArray(c.body) ? c.body : []).map((p, i) => (
                     <p key={i} className="text-[14.5px] leading-relaxed text-white/60">
                       {p}
                     </p>
@@ -61,7 +61,7 @@ export default function Chairman() {
                       className="text-[30px] italic text-gold"
                       style={{ fontFamily: 'var(--font-signature, Georgia), serif' }}
                     >
-                      A. J. Whitmore
+                      {c.signature || 'A. J. Whitmore'}
                     </div>
                     <div className="mt-2 text-[11px] uppercase tracking-[0.22em] text-white/45">{c.tenure}</div>
                   </div>
@@ -74,6 +74,50 @@ export default function Chairman() {
             </Reveal>
           </div>
         </div>
+
+        {/* Leadership grid (managed in admin) */}
+        {leadership.length > 0 ? (
+          <div className="mt-20">
+            <Reveal>
+              <div className="flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <Eyebrow tone="light">Leadership</Eyebrow>
+                  <h3 className="font-display mt-4 text-[clamp(1.5rem,3vw,2.3rem)] text-white">
+                    The people entrusted with the Group
+                  </h3>
+                </div>
+                <div className="text-[11px] uppercase tracking-[0.2em] text-white/40">
+                  {leadership.length} leaders
+                </div>
+              </div>
+            </Reveal>
+
+            <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+              {leadership.map((l, i) => (
+                <Reveal key={l.id} delay={0.06 * i}>
+                  <div className="group overflow-hidden rounded-[22px] border border-white/12 bg-white/[0.05] backdrop-blur-xl transition-all duration-500 hover:-translate-y-1.5 hover:border-gold/50">
+                    <div className="h-56 overflow-hidden">
+                      <img
+                        src={l.image}
+                        alt={l.name}
+                        loading="lazy"
+                        className="h-full w-full object-cover object-top grayscale-[30%] transition-all duration-700 group-hover:grayscale-0"
+                      />
+                    </div>
+                    <div className="p-5">
+                      <div className="text-[10px] uppercase tracking-[0.2em] text-gold">{l.category}</div>
+                      <div className="font-display mt-2 text-[17px] text-white">{l.name}</div>
+                      <div className="mt-1 text-[12px] text-white/50">{l.role}</div>
+                      {l.bio ? (
+                        <p className="mt-3 line-clamp-3 text-[12.5px] leading-relaxed text-white/45">{l.bio}</p>
+                      ) : null}
+                    </div>
+                  </div>
+                </Reveal>
+              ))}
+            </div>
+          </div>
+        ) : null}
       </div>
     </section>
   )

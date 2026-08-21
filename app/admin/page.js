@@ -50,8 +50,8 @@ const Dashboard = () => {
   const actions = [
     { label: 'Add Company', href: '/admin/companies?new=1', icon: Plus },
     { label: 'Upload Image', href: '/admin/media', icon: Upload },
-    { label: 'Edit Homepage', href: '/admin/content', icon: PenLine, soon: true },
-    { label: 'Manage Contacts', href: '/admin/enquiries', icon: Inbox, soon: true },
+    { label: 'Edit Homepage', href: '/admin/content', icon: PenLine },
+    { label: 'Manage Contacts', href: '/admin/enquiries', icon: Inbox },
   ]
 
   return (

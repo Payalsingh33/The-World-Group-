@@ -10,7 +10,8 @@ const ICONS = { years: Award, countries: Globe2, people: Users, projects: Buildi
 
 const LOGOS = ['FORTUNE 500', 'S&P GLOBAL', 'MSCI AAA', 'DOW JONES INDEX', 'FTSE4GOOD', 'CDP A-LIST']
 
-export default function Heritage() {
+export default function Heritage({ content }) {
+  const c = content || {}
   const ref = useRef(null)
   const { scrollYProgress } = useScroll({ target: ref, offset: ['start end', 'end start'] })
   const y = useTransform(scrollYProgress, [0, 1], ['-8%', '8%'])
@@ -38,21 +39,22 @@ export default function Heritage() {
         <div className="grid gap-16 lg:grid-cols-12">
           <div className="lg:col-span-6">
             <SectionHeading
-              eyebrow="Our heritage"
+              eyebrow={c.eyebrow || 'Our heritage'}
               title={
                 <>
-                  Forty-seven years of
+                  {c.title || 'Forty-seven years of'}
                   <br />
-                  <span className="italic text-royal dark:text-gold">quiet, deliberate</span> excellence.
+                  <span className="italic text-royal dark:text-gold">{c.highlight || 'quiet, deliberate'}</span>{' '}
+                  {c.titleEnd || 'excellence.'}
                 </>
               }
-              lead="Founded as a single mining concession in 1978, The World Group is today a multinational conglomerate of eight industry-leading companies. Our growth has never been accidental — it is the compounding result of patient capital, uncompromising governance and an obsession with building things that endure."
+              lead={c.lead}
             />
             <Reveal delay={0.24}>
               <div className="mt-10 grid gap-5 sm:grid-cols-2">
                 {[
-                  { t: 'Governance first', d: 'Independent-majority board, unified global code of conduct.' },
-                  { t: 'Patient capital', d: 'Average holding period of our platforms exceeds 18 years.' },
+                  { t: c.point1Title || 'Governance first', d: c.point1Text || 'Independent-majority board, unified global code of conduct.' },
+                  { t: c.point2Title || 'Patient capital', d: c.point2Text || 'Average holding period of our platforms exceeds 18 years.' },
                 ].map((x) => (
                   <div
                     key={x.t}
@@ -72,14 +74,14 @@ export default function Heritage() {
               <div className="relative overflow-hidden rounded-[28px]">
                 <motion.img
                   style={{ y }}
-                  src={IMAGES.heritage}
+                  src={c.image || IMAGES.heritage}
                   alt="The World Group headquarters"
                   className="h-[300px] w-full scale-110 object-cover sm:h-[360px]"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-navy/70 via-navy/10 to-transparent" />
                 <div className="absolute bottom-6 left-6">
-                  <Eyebrow tone="light">Global Headquarters</Eyebrow>
-                  <div className="font-display mt-2 text-2xl text-white">Sovereign Court, London</div>
+                  <Eyebrow tone="light">{c.hqLabel || 'Global Headquarters'}</Eyebrow>
+                  <div className="font-display mt-2 text-2xl text-white">{c.hqName || 'Sovereign Court, London'}</div>
                 </div>
               </div>
             </Reveal>

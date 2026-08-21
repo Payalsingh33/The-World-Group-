@@ -25,12 +25,12 @@ const NAV = [
   { href: '/admin', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/admin/companies', label: 'Companies', icon: Building2 },
   { href: '/admin/media', label: 'Image Manager', icon: Images },
-  { href: '/admin/content', label: 'Website Content', icon: FileText, soon: true },
-  { href: '/admin/leadership', label: 'Leadership', icon: Users2, soon: true },
-  { href: '/admin/news', label: 'News & Events', icon: Newspaper, soon: true },
-  { href: '/admin/enquiries', label: 'Enquiries', icon: Inbox, soon: true },
-  { href: '/admin/links', label: 'Link Manager', icon: Link2, soon: true },
-  { href: '/admin/settings', label: 'Settings & Users', icon: Settings, soon: true },
+  { href: '/admin/content', label: 'Website Content', icon: FileText },
+  { href: '/admin/leadership', label: 'Leadership', icon: Users2 },
+  { href: '/admin/news', label: 'News & Events', icon: Newspaper },
+  { href: '/admin/enquiries', label: 'Enquiries', icon: Inbox },
+  { href: '/admin/links', label: 'Link Manager', icon: Link2 },
+  { href: '/admin/settings', label: 'Settings & Users', icon: Settings },
 ]
 
 export default function AdminShell({ children }) {

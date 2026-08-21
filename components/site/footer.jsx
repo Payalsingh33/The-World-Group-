@@ -5,7 +5,12 @@ import { ArrowRight, Check, Linkedin, Twitter, Youtube, Instagram, Facebook } fr
 import { COMPANIES, NAV, SITE } from '@/lib/site-data'
 import { Logo } from './navbar'
 
-export default function Footer() {
+export default function Footer({ content, settings, links = [] }) {
+  const c = content || {}
+  const st = { ...SITE.contact, ...(settings || {}) }
+  const companyLinks = links.filter((l) => l.group === 'Company websites')
+  const quickLinks = links.filter((l) => l.group === 'Quick links')
+  const legalLinks = links.filter((l) => l.group === 'Legal')
   const [email, setEmail] = useState('')
   const [done, setDone] = useState(false)
 
@@ -34,11 +39,11 @@ export default function Footer() {
         <div className="grid gap-10 border-b border-white/10 pb-14 lg:grid-cols-12 lg:items-center">
           <div className="lg:col-span-6">
             <h3 className="font-display text-[clamp(1.5rem,3vw,2.3rem)] leading-tight text-white">
-              The World Quarterly
+              {c.newsletterTitle || 'The World Quarterly'}
             </h3>
             <p className="mt-3 max-w-md text-[14px] leading-relaxed text-white/50">
-              Institutional insight on infrastructure, energy transition and emerging markets — delivered four times a
-              year to 90,000 decision makers.
+              {c.newsletterText ||
+                'Institutional insight on infrastructure, energy transition and emerging markets — delivered four times a year to 90,000 decision makers.'}
             </p>
           </div>
           <form onSubmit={subscribe} className="lg:col-span-6">
@@ -74,13 +79,21 @@ export default function Footer() {
           <div className="lg:col-span-4">
             <Logo tone="light" />
             <p className="mt-6 max-w-xs text-[13.5px] leading-relaxed text-white/45">
-              A multinational conglomerate operating eight industry-leading companies across 34 countries. Founded 1978.
+              {c.about || settings?.footerText || 'A multinational conglomerate operating eight industry-leading companies across 34 countries. Founded 1978.'}
             </p>
             <div className="mt-7 flex gap-3">
-              {[Linkedin, Twitter, Youtube, Instagram, Facebook].map((Icon, i) => (
+              {[
+                [Linkedin, st.socials?.linkedin],
+                [Twitter, st.socials?.twitter],
+                [Youtube, st.socials?.youtube],
+                [Instagram, st.socials?.instagram],
+                [Facebook, st.socials?.facebook],
+              ].map(([Icon, href], i) => (
                 <a
                   key={i}
-                  href="#"
+                  href={href || '#'}
+                  target="_blank"
+                  rel="noreferrer"
                   aria-label="Social link"
                   className="grid h-9 w-9 place-items-center rounded-full border border-white/12 text-white/60 transition-all duration-500 hover:border-gold hover:bg-gold hover:text-navy"
                 >
@@ -100,16 +113,32 @@ export default function Footer() {
                   </a>
                 </li>
               ))}
+              {quickLinks.map((l) => (
+                <li key={l.id}>
+                  <a
+                    href={l.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-[13.5px] text-white/50 transition-colors hover:text-white"
+                  >
+                    {l.label}
+                  </a>
+                </li>
+              ))}
             </ul>
           </div>
 
           <div className="lg:col-span-3">
             <div className="text-[10px] font-semibold uppercase tracking-[0.26em] text-gold">Business divisions</div>
             <ul className="mt-5 space-y-3">
-              {COMPANIES.map((c) => (
-                <li key={c.id}>
-                  <a href="#companies" className="text-[13.5px] text-white/50 transition-colors hover:text-white">
-                    {c.name}
+              {(companyLinks.length ? companyLinks : COMPANIES).map((x) => (
+                <li key={x.id}>
+                  <a
+                    href={x.url || '#companies'}
+                    {...(x.url ? { target: '_blank', rel: 'noreferrer' } : {})}
+                    className="text-[13.5px] text-white/50 transition-colors hover:text-white"
+                  >
+                    {x.label || x.name}
                   </a>
                 </li>
               ))}
@@ -119,27 +148,32 @@ export default function Footer() {
           <div className="lg:col-span-3">
             <div className="text-[10px] font-semibold uppercase tracking-[0.26em] text-gold">Group office</div>
             <div className="mt-5 space-y-3 text-[13.5px] text-white/50">
-              <p>{SITE.contact.hq}</p>
-              <p>{SITE.contact.phone}</p>
-              <p>{SITE.contact.email}</p>
+              <p>{st.address || SITE.contact.hq}</p>
+              <p>{st.phone}</p>
+              <p>{st.email}</p>
             </div>
             <div className="mt-6 rounded-2xl border border-white/10 bg-white/[0.04] p-4 backdrop-blur-md">
-              <div className="text-[10px] uppercase tracking-[0.2em] text-white/40">Group revenue FY25</div>
-              <div className="font-display mt-1 text-2xl text-gold">$46.2B</div>
+              <div className="text-[10px] uppercase tracking-[0.2em] text-white/40">{c.revenueLabel || 'Group revenue FY25'}</div>
+              <div className="font-display mt-1 text-2xl text-gold">{c.revenueValue || '$46.2B'}</div>
             </div>
           </div>
         </div>
 
         <div className="flex flex-col items-center justify-between gap-4 border-t border-white/10 py-8 text-[12px] text-white/35 sm:flex-row">
-          <div>&copy; {new Date().getFullYear()} The World Group. All rights reserved.</div>
+          <div>
+            &copy; {new Date().getFullYear()} {settings?.copyright || 'The World Group. All rights reserved.'}
+          </div>
           <div className="flex flex-wrap items-center gap-6">
             <a href="/admin" className="inline-flex items-center gap-1.5 text-gold/80 transition-colors hover:text-gold">
               Media Library
             </a>
-            <a href="#" className="transition-colors hover:text-white/70">Privacy Policy</a>
-            <a href="#" className="transition-colors hover:text-white/70">Terms of Use</a>
-            <a href="#" className="transition-colors hover:text-white/70">Code of Conduct</a>
-            <a href="#" className="transition-colors hover:text-white/70">Modern Slavery Statement</a>
+            <a href="/privacy" className="transition-colors hover:text-white/70">Privacy Policy</a>
+            <a href="/terms" className="transition-colors hover:text-white/70">Terms &amp; Conditions</a>
+            {legalLinks.map((l) => (
+              <a key={l.id} href={l.url} target="_blank" rel="noreferrer" className="transition-colors hover:text-white/70">
+                {l.label}
+              </a>
+            ))}
           </div>
         </div>
       </div>

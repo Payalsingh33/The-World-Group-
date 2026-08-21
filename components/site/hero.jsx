@@ -3,12 +3,19 @@
 import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowRight, Play, MousePointer2 } from 'lucide-react'
-import { HERO_SLIDES, HERO_STATS } from '@/lib/site-data'
+import { HERO_SLIDES } from '@/lib/site-data'
 import { GoldButton, GhostButton, Magnetic } from './primitives'
 
-const words = ['Building', 'a', 'world', 'that', 'lasts.']
-
-export default function Hero() {
+export default function Hero({ content }) {
+  const c = content || {}
+  const headline = c.heroHeadline || 'Building a world that'
+  const highlight = c.heroHighlight || 'lasts.'
+  const words = [...headline.split(' '), highlight]
+  const stats = [
+    { value: c.statRevenue || '$46B', label: c.statRevenueLabel || 'Group revenue' },
+    { value: c.statCountries || '34', label: c.statCountriesLabel || 'Countries' },
+    { value: c.statVerticals || '8', label: c.statVerticalsLabel || 'Business verticals' },
+  ]
   const [i, setI] = useState(0)
 
   useEffect(() => {
@@ -49,7 +56,7 @@ export default function Hero() {
         >
           <span className="h-px w-14 bg-gold" />
           <span className="text-[11px] font-semibold uppercase tracking-[0.34em] text-gold">
-            A multinational conglomerate · Est. 1978
+            {c.heroKicker || 'A multinational conglomerate · Est. 1978'}
           </span>
         </motion.div>
 
@@ -62,7 +69,7 @@ export default function Hero() {
               transition={{ delay: 1.8 + idx * 0.11, duration: 0.95, ease: [0.22, 1, 0.36, 1] }}
               className="mr-[0.28em] inline-block"
             >
-              {w === 'lasts.' ? (
+              {w === highlight ? (
                 <span className="bg-gradient-to-r from-gold via-[#f0dc94] to-gold bg-clip-text italic text-transparent">
                   {w}
                 </span>
@@ -79,8 +86,8 @@ export default function Hero() {
           transition={{ delay: 2.5, duration: 0.9 }}
           className="mt-8 max-w-xl text-[1.0625rem] leading-relaxed text-white/70"
         >
-          Eight industries, thirty-four countries, one enduring standard. From critical minerals and clean power to
-          landmark infrastructure and intelligent technology — we build the institutions that carry economies forward.
+          {c.heroSubtext ||
+            'Eight industries, thirty-four countries, one enduring standard. From critical minerals and clean power to landmark infrastructure and intelligent technology — we build the institutions that carry economies forward.'}
         </motion.p>
 
         <motion.div
@@ -91,12 +98,12 @@ export default function Hero() {
         >
           <Magnetic>
             <GoldButton href="#companies">
-              Explore Portfolio <ArrowRight className="h-4 w-4" />
+              {c.ctaPrimary || 'Explore Portfolio'} <ArrowRight className="h-4 w-4" />
             </GoldButton>
           </Magnetic>
           <Magnetic>
             <GhostButton href="#leadership">
-              <Play className="h-3.5 w-3.5" /> Our Story
+              <Play className="h-3.5 w-3.5" /> {c.ctaSecondary || 'Our Story'}
             </GhostButton>
           </Magnetic>
         </motion.div>
@@ -110,7 +117,7 @@ export default function Hero() {
             className="lg:col-span-7"
           >
             <div className="grid grid-cols-3 divide-x divide-white/10 overflow-hidden rounded-3xl border border-white/12 bg-white/[0.06] backdrop-blur-xl">
-              {HERO_STATS.map((s) => (
+              {stats.map((s) => (
                 <div key={s.label} className="px-5 py-6 text-center sm:px-8">
                   <div className="font-display text-[clamp(1.5rem,3vw,2.1rem)] font-semibold text-white">{s.value}</div>
                   <div className="mt-1.5 text-[10px] uppercase tracking-[0.2em] text-white/50">{s.label}</div>

@@ -480,3 +480,128 @@ agent_communication:
     -message: "PHASE 1: test the auth + admin endpoints. Base http://localhost:3000/api. Credentials admin@theworld.co.in / TheWorld@2025. IMPORTANT: use a cookie jar/session so the httpOnly wg_session cookie persists. Please test RBAC by creating an editor and a viewer user and verifying: viewer cannot POST/PUT/DELETE companies (403), editor can manage companies but cannot access /api/admin/users (403), only super_admin can manage users. Also test the 5-attempt lockout (use a throwaway user, NOT the super admin, so the main account is not locked), logout invalidating the session, and password change flow. Do NOT lock out admin@theworld.co.in."
     -agent: "testing"
     -message: "✅ PHASE 1 BACKEND TESTING COMPLETE - ALL TESTS PASSED (48/48). Comprehensive testing completed for all 5 PHASE 1 backend tasks: (1) Auth endpoints - 7/7 tests passed (login with wrong/correct password, GET /api/auth/me with/without session, logout flow, session invalidation, password change with wrong/correct current password, old/new password verification), (2) Dashboard endpoints - 2/2 tests passed (GET /api/admin/stats and /api/admin/activity with/without auth), (3) Company CRUD - 8/8 tests passed (GET seeded companies, POST create, PUT unpublish and verify not in public endpoints, PUT update fields, DELETE, 404 on unknown id, activity log verification), (4) User management & RBAC - 13/13 tests passed (create editor/viewer, validation for invalid role/short password/duplicate email, viewer permissions: can view stats but cannot create companies or access users, editor permissions: can manage companies but cannot access users, lockout flow: 5 failed attempts locks account, 6th attempt with correct password returns 423, super admin unlock, viewer login after unlock, delete users, super admin cannot delete self), (5) Media manager upgrades - 10/10 tests passed (upload 2 images, rename/move/change category, folders endpoint, filter by folder/search/category, replace file with byte verification, unauthenticated requests return 401, cleanup). CRITICAL: Did NOT lock out super admin account admin@theworld.co.in (used viewer@test.com for lockout testing as instructed). All test users (editor@test.com, viewer@test.com) cleaned up. Super admin account remains accessible. All PHASE 1 backend endpoints are PRODUCTION-READY."
+
+## PHASE 2+3 — user reported: "website content, leadership, news & events, enquiries not open — only show"
+## (those sidebar items were 'soon' placeholders). Now fully implemented.
+backend:
+  - task: "Content CMS: GET /api/admin/content, PUT /api/admin/content/<key>, DELETE (reset), public GET /api/content"
+    implemented: true
+    working: true
+    file: "lib/content-schema.js, app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: true
+        -agent: "main"
+        -comment: "11 editable sections (home, about, chairman, vision, mission, values, history, contact, footer, privacy, terms) with schema-driven fields (text/textarea/list/image). Defaults merged with DB overrides; DELETE resets to default. Verified PUT+DELETE via curl."
+        -working: true
+        -agent: "testing"
+        -comment: "✅ ALL TESTS PASSED (5/5). (1) GET /api/admin/content returns 11 sections and content with all 11 keys (home, about, chairman, vision, mission, values, history, contact, footer, privacy, terms). (2) PUT /api/admin/content/home with {heroHighlight:'endures.', heroKicker:'TEST KICKER'} returns 200 with merged data (defaults + overrides). (3) Public GET /api/content reflects the override. (4) PUT /api/admin/content/unknownkey returns 404. (5) DELETE /api/admin/content/home returns 200 and values revert to defaults (heroHighlight back to 'lasts.'). Content CMS working correctly."
+  - task: "Leadership CRUD: /api/admin/leadership (+ public /api/leadership)"
+    implemented: true
+    working: true
+    file: "app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "name, role, category (Chairman/MD/CEO/Directors/Senior Management), bio, image, linkedin, order, published. Public endpoint returns only published, sorted by order."
+        -working: true
+        -agent: "testing"
+        -comment: "✅ ALL TESTS PASSED (6/6). (1) POST /api/admin/leadership creates leader with 201. (2) GET /api/admin/leadership contains the created leader. (3) GET /api/leadership (public) contains the created leader. (4) PUT published:false returns 200, public /api/leadership does NOT contain unpublished leader, admin list still contains it. (5) PUT update name/role/category persisted correctly. (6) DELETE returns 200, DELETE again returns 404. Leadership CRUD working correctly."
+  - task: "News CRUD: /api/admin/news (+ featured exclusivity, publish toggle)"
+    implemented: true
+    working: true
+    file: "app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "Create/update/delete articles; setting featured:true clears featured on all others; public /api/news only returns published."
+        -working: true
+        -agent: "testing"
+        -comment: "✅ ALL TESTS PASSED (4/4). (1) GET /api/admin/news returns 4 seeded news articles. (2) POST create article with featured:true returns 201, ONLY the new article has featured:true (all others false - featured exclusivity verified). (3) PUT published:false returns 200, public /api/news does NOT include unpublished article. (4) DELETE returns 200, DELETE with unknown id returns 404. News CRUD working correctly including featured exclusivity."
+  - task: "Enquiries workflow: GET /api/admin/enquiries?status=, PUT status, DELETE; applications + subscribers lists"
+    implemented: true
+    working: true
+    file: "app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "Statuses new/contacted/in_progress/resolved with per-status counts; invalid status -> 400."
+        -working: true
+        -agent: "testing"
+        -comment: "✅ ALL TESTS PASSED (11/11). (1) POST /api/contact creates public enquiry with 201. (2) GET /api/admin/enquiries includes enquiry with status 'new' and counts object. (3-5) PUT status transitions: new→contacted→in_progress→resolved, all return 200 and persist correctly. (6) PUT with invalid status 'bogus' returns 400. (7) GET /api/admin/enquiries?status=resolved includes the enquiry. (8) GET /api/admin/enquiries?status=new does NOT include resolved enquiry (filtering works). (9) GET /api/admin/applications returns 200 with applications array. (10) GET /api/admin/subscribers returns 200 with subscribers array. (11) DELETE returns 200, DELETE again returns 404. Enquiries workflow working correctly."
+  - task: "Links CRUD /api/admin/links (+ public /api/links) and Settings GET/PUT /api/admin/settings (+ public /api/settings)"
+    implemented: true
+    working: true
+    file: "app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "Settings: site name, logo, favicon, emails, phone, address, mapsQuery, socials, footerText, copyright, maintenanceMode (+message). Settings PUT requires super_admin. Links grouped into Company websites/Quick links/Social media/Legal."
+        -working: true
+        -agent: "testing"
+        -comment: "✅ ALL TESTS PASSED (15/15). LINKS (6/6): (1) POST /api/admin/links creates link with 201. (2) POST with missing url returns 400. (3) GET /api/admin/links contains the created link. (4) GET /api/links (public) contains the created link. (5) PUT published:false returns 200, public /api/links excludes unpublished link. (6) DELETE returns 200, DELETE again returns 404. SETTINGS (9/9): (1) GET /api/admin/settings returns defaults including socials object and maintenanceMode:false. (2) PUT /api/admin/settings with phone/socials/maintenanceMode returns 200. (3) GET /api/settings (public) reflects the changes. (4-7) RBAC: Created editor user, logged in as editor, editor PUT /api/admin/settings returns 403 (super_admin only), editor PUT /api/admin/content/about returns 200 (editor can manage content). (8) Deleted editor user. (9) Restored maintenanceMode to false and phone to '+44 20 7946 0011'. Links CRUD and Settings with RBAC working correctly."
+  - task: "DELETE regression testing after handler rewrite"
+    implemented: true
+    working: true
+    file: "app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "DELETE handler was rewritten to fix 'body is not defined' 500s. All delete routes need regression testing."
+        -working: true
+        -agent: "testing"
+        -comment: "✅ ALL DELETE REGRESSION TESTS PASSED (7/7). (1) Uploaded media file with 201. (2) DELETE /api/media/<id> returns 200. (3) Created company with 201. (4) DELETE /api/admin/companies/<id> returns 200. (5-7) Unauthenticated DELETE requests: /api/media/<id> returns 401, /api/admin/companies/<id> returns 401, /api/admin/leadership/<id> returns 401. All delete routes working correctly after handler rewrite. No 'body is not defined' errors. Authentication properly enforced on all delete routes."
+
+frontend:
+  - task: "Admin pages now live: /admin/content, /admin/leadership, /admin/news, /admin/enquiries, /admin/links, /admin/settings"
+    implemented: true
+    working: true
+    file: "app/admin/*"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "'soon' badges removed from sidebar; all 9 admin routes return 200 when authenticated. Public site now reads CMS content/settings/leadership/links, new Vision/Mission/Values/History section added, /privacy and /terms pages added, maintenance mode screen implemented."
+        -working: true
+        -agent: "testing"
+        -comment: "✅ ALL TESTS PASSED (9/9). USER-REPORTED ISSUE RESOLVED. Comprehensive UI testing completed via Playwright. SIDEBAR: All 9 items (Dashboard, Companies, Image Manager, Website Content, Leadership, News & Events, Enquiries, Link Manager, Settings & Users) are clickable with NO 'soon' badges found. PAGES VERIFIED: (1) Website Content - heading found, 11/11 sections present (Homepage/Hero, About Us, Chairman's Message, Vision, Mission, Values, History, Contact Page, Footer, Privacy Policy, Terms & Conditions), Save/Reset buttons working. (2) Leadership - heading 'Leadership Management' found, 'Add leader' button present, add/delete functionality works (created 'Test Leader' with Group CFO designation in CEO category, verified on public site, deletion confirmed). (3) News & Events - heading found, 'Create article' button present, 4 existing articles displayed, publish toggle works (toggled first article to Draft status successfully). (4) Enquiries - heading 'Contact & Enquiries' found, all 3 tabs present (Enquiries/Applications/Subscribers), all 5 status filter chips present (All/New/Contacted/In Progress/Resolved), status change functionality works (changed enquiry to Resolved, badge appears correctly). (5) Link Manager - heading found, 'Add link' button present. (6) Settings & Users - heading found, all 3 tabs present (Website settings/Admin users/My password). PUBLIC PAGES: /privacy renders with 'Privacy Policy' title (verified via curl), /terms renders with 'Terms & Conditions' title. CONSOLE: Minor accessibility warnings only (DialogContent requires DialogTitle - not critical). All previously disabled 'soon' placeholder pages are now fully functional and accessible. User-reported issue 'website content, leadership, news & events, enquiries not open — only show' is FIXED."
+
+agent_communication:
+    -agent: "main"
+    -message: "PHASE 2+3: verify the previously-placeholder admin pages now OPEN and WORK. Login admin@theworld.co.in / TheWorld@2025."
+    -agent: "testing"
+    -message: "✅ PHASE 2+3 BACKEND TESTING COMPLETE - ALL TESTS PASSED (48/48). Comprehensive testing completed for all 6 PHASE 2+3 backend tasks: (1) Content CMS - 5/5 tests passed (GET admin content with 11 sections, PUT with merge, public GET reflects override, PUT unknown key returns 404, DELETE resets to defaults). (2) Leadership CRUD - 6/6 tests passed (POST create, GET admin/public lists, PUT published toggle with public/admin verification, PUT update fields, DELETE with 404 on repeat). (3) News CRUD - 4/4 tests passed (GET seeded news, POST with featured exclusivity verified, PUT published toggle, DELETE with 404 on unknown id). (4) Enquiries workflow - 11/11 tests passed (create public enquiry, GET with counts, PUT status transitions through all 4 states, invalid status returns 400, GET with status filters, GET applications/subscribers, DELETE with 404 on repeat). (5) Links CRUD + Settings - 15/15 tests passed (Links: POST create/validation, GET admin/public, PUT published toggle, DELETE; Settings: GET defaults, PUT updates, public GET reflects changes, RBAC: editor 403 on settings PUT but 200 on content PUT, cleanup, restore maintenanceMode to false and phone to default). (6) DELETE regression - 7/7 tests passed (media upload/delete, company create/delete, unauthenticated DELETE returns 401 for media/companies/leadership). CRITICAL: All delete routes working correctly after handler rewrite - no 'body is not defined' errors. Authentication properly enforced. Settings restored: maintenanceMode=false, phone='+44 20 7946 0011'. Admin account admin@theworld.co.in NOT locked. All PHASE 2+3 backend endpoints are PRODUCTION-READY."
+    -agent: "testing"
+    -message: "✅ PHASE 2+3 FRONTEND UI TESTING COMPLETE - ALL TESTS PASSED (9/9). USER-REPORTED ISSUE RESOLVED. Verified via Playwright that all previously 'soon' placeholder admin pages are now fully functional. SIDEBAR: All 9 items clickable, NO 'soon' badges. PAGES: (1) Website Content - 11 sections, Save/Reset buttons. (2) Leadership - Add leader works, created/deleted Test Leader successfully, verified on public site. (3) News & Events - 4 articles, publish toggle works. (4) Enquiries - 3 tabs, 5 status filters, status change works. (5) Link Manager - Add link button present. (6) Settings & Users - 3 tabs present. PUBLIC PAGES: /privacy and /terms render correctly. Minor: DialogContent accessibility warnings (not critical). User-reported issue 'website content, leadership, news & events, enquiries not open — only show' is FIXED. All admin pages are now accessible and functional."
+
+metadata:
+  created_by: "main_agent"
+  version: "1.0"
+  test_sequence: 6
+  run_ui: false
+
+test_plan:
+  current_focus:
+    - "PHASE 2+3 testing completed - all 6 backend tasks passed (48/48), all 9 frontend UI tests passed"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
