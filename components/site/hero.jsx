@@ -6,8 +6,9 @@ import { ArrowRight, Play, MousePointer2 } from 'lucide-react'
 import { HERO_SLIDES } from '@/lib/site-data'
 import { GoldButton, GhostButton, Magnetic } from './primitives'
 
-export default function Hero({ content }) {
+export default function Hero({ content, slides: cmsSlides }) {
   const c = content || {}
+  const HERO = Array.isArray(cmsSlides) && cmsSlides.length ? cmsSlides : HERO_SLIDES
   const headline = c.heroHeadline || 'Building a world that'
   const highlight = c.heroHighlight || 'lasts.'
   const words = [...headline.split(' '), highlight]
@@ -19,18 +20,18 @@ export default function Hero({ content }) {
   const [i, setI] = useState(0)
 
   useEffect(() => {
-    const t = setInterval(() => setI((p) => (p + 1) % HERO_SLIDES.length), 6000)
+    const t = setInterval(() => setI((p) => (p + 1) % HERO.length), 6000)
     return () => clearInterval(t)
-  }, [])
+  }, [HERO.length])
 
-  const slide = HERO_SLIDES[i]
+  const slide = HERO[i] || HERO[0]
 
   return (
     <section id="home" className="relative min-h-[100svh] w-full overflow-hidden bg-navy">
       {/* Cinematic rotating background */}
       <AnimatePresence mode="sync">
         <motion.div
-          key={slide.id}
+          key={slide?.id || i}
           initial={{ opacity: 0, scale: 1.12 }}
           animate={{ opacity: 1, scale: 1 }}
           exit={{ opacity: 0 }}
@@ -148,7 +149,7 @@ export default function Hero({ content }) {
                 </motion.div>
               </AnimatePresence>
               <div className="mt-5 flex items-center gap-2">
-                {HERO_SLIDES.map((s, idx) => (
+                {HERO.map((s, idx) => (
                   <button
                     key={s.id}
                     aria-label={s.company}

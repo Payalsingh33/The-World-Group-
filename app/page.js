@@ -26,6 +26,7 @@ const App = () => {
     settings: DEFAULT_SETTINGS,
     leadership: [],
     links: [],
+    heroSlides: [],
   })
 
   useEffect(() => {
@@ -42,6 +43,7 @@ const App = () => {
           settings: { ...prev.settings, ...(d.settings || {}) },
           leadership: d.leadership || [],
           links: d.links || [],
+          heroSlides: d.heroSlides || [],
         }))
       })
       .catch(() => {})
@@ -82,7 +84,7 @@ const App = () => {
       <ScrollProgress />
       <LuxuryCursor />
       <Navbar />
-      <Hero content={c.home} />
+      <Hero content={c.home} slides={data.heroSlides} />
       <Heritage content={c.about} />
       <Purpose vision={c.vision} mission={c.mission} values={c.values} history={c.history} />
       <Portfolio companies={data.companies} />

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { MongoClient, GridFSBucket, ObjectId } from 'mongodb'
 import { v4 as uuidv4 } from 'uuid'
-import { COMPANIES, NEWS, POSITIONS, STATS, OFFICES } from '@/lib/site-data'
+import { COMPANIES, NEWS, POSITIONS, STATS, OFFICES, HERO_SLIDES } from '@/lib/site-data'
 import {
   CONTENT_SECTIONS,
   DEFAULT_SETTINGS,
@@ -78,6 +78,21 @@ async function ensureSeed(db) {
   const news = db.collection('news')
   if ((await news.countDocuments()) === 0) {
     await news.insertMany(NEWS.map((n) => ({ ...n, published: true, createdAt: new Date() })))
+  }
+  const hero = db.collection('hero_slides')
+  if ((await hero.countDocuments()) === 0) {
+    await hero.insertMany(
+      HERO_SLIDES.map((h, i) => ({
+        id: h.id,
+        kicker: h.kicker,
+        company: h.company,
+        line: h.line,
+        image: h.image,
+        order: i,
+        published: true,
+        createdAt: new Date(),
+      }))
+    )
   }
   const positions = db.collection('positions')
   if ((await positions.countDocuments()) === 0) {
@@ -220,6 +235,11 @@ export async function GET(request, ctx) {
         return json({ sections: CONTENT_SECTIONS, content: await mergedContent(db) })
       }
 
+      if (path === 'admin/hero') {
+        const docs = await db.collection('hero_slides').find({}).sort({ order: 1 }).toArray()
+        return json({ slides: clean(docs) })
+      }
+
       if (path === 'admin/leadership') {
         const docs = await db.collection('leadership').find({}).sort({ order: 1 }).toArray()
         return json({ leadership: clean(docs) })
@@ -282,6 +302,11 @@ export async function GET(request, ctx) {
       return json({ settings: await mergedSettings(db) })
     }
 
+    if (path === 'hero') {
+      const docs = await db.collection('hero_slides').find({ published: { $ne: false } }).sort({ order: 1 }).toArray()
+      return json({ slides: clean(docs) })
+    }
+
     if (path === 'leadership') {
       const docs = await db.collection('leadership').find({ published: { $ne: false } }).sort({ order: 1 }).toArray()
       return json({ leadership: clean(docs) })
@@ -298,11 +323,12 @@ export async function GET(request, ctx) {
         db.collection('news').find({ published: { $ne: false } }).sort({ date: -1 }).toArray(),
         db.collection('positions').find({}).toArray(),
       ])
-      const [content, settings, leadership, links] = await Promise.all([
+      const [content, settings, leadership, links, heroSlides] = await Promise.all([
         mergedContent(db),
         mergedSettings(db),
         db.collection('leadership').find({ published: { $ne: false } }).sort({ order: 1 }).toArray(),
         db.collection('links').find({ published: { $ne: false } }).sort({ order: 1 }).toArray(),
+        db.collection('hero_slides').find({ published: { $ne: false } }).sort({ order: 1 }).toArray(),
       ])
       return json({
         companies: clean(companies),
@@ -314,6 +340,7 @@ export async function GET(request, ctx) {
         settings,
         leadership: clean(leadership),
         links: clean(links),
+        heroSlides: clean(heroSlides),
       })
     }
 
@@ -449,6 +476,25 @@ export async function POST(request, ctx) {
       await db.collection('companies').insertOne({ ...doc })
       await logActivity(db, me, 'Created company', 'company', doc.id, doc.name)
       return json({ ok: true, company: doc }, 201)
+    }
+
+    if (path === 'admin/hero') {
+      const me = await requireUser(db, tokenOf(request), 'editor')
+      if (!body.image) throw httpError(400, 'A background image is required')
+      const count = await db.collection('hero_slides').countDocuments()
+      const doc = {
+        id: uuidv4(),
+        kicker: body.kicker || '',
+        company: body.company || '',
+        line: body.line || '',
+        image: body.image,
+        order: Number.isFinite(body.order) ? body.order : count,
+        published: body.published !== false,
+        createdAt: new Date(),
+      }
+      await db.collection('hero_slides').insertOne({ ...doc })
+      await logActivity(db, me, 'Added hero slide', 'hero', doc.id, doc.company || doc.kicker)
+      return json({ ok: true, slide: doc }, 201)
     }
 
     if (path === 'admin/leadership') {
@@ -752,6 +798,18 @@ export async function PUT(request, ctx) {
       return json({ ok: true, settings: data })
     }
 
+    if (path.startsWith('admin/hero/')) {
+      const me = await requireUser(db, tokenOf(request), 'editor')
+      const id = path.replace('admin/hero/', '')
+      const $set = { updatedAt: new Date() }
+      for (const k of ['kicker', 'company', 'line', 'image', 'order', 'published']) if (k in body) $set[k] = body[k]
+      const res = await db.collection('hero_slides').updateOne({ id }, { $set })
+      if (!res.matchedCount) throw httpError(404, 'Slide not found')
+      const doc = await db.collection('hero_slides').findOne({ id })
+      await logActivity(db, me, 'Updated hero slide', 'hero', id, doc?.company || '')
+      return json({ ok: true, slide: clean([doc])[0] })
+    }
+
     if (path.startsWith('admin/leadership/')) {
       const me = await requireUser(db, tokenOf(request), 'editor')
       const id = path.replace('admin/leadership/', '')
@@ -914,6 +972,7 @@ export async function DELETE(request, ctx) {
     }
 
     const simple = [
+      ['admin/hero/', 'hero_slides', 'company', 'Deleted hero slide'],
       ['admin/leadership/', 'leadership', 'name', 'Removed leader'],
       ['admin/news/', 'news', 'title', 'Deleted news article'],
       ['admin/links/', 'links', 'label', 'Deleted link'],

@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import {
   LayoutDashboard,
+  Presentation,
   Building2,
   Images,
   FileText,
@@ -23,6 +24,7 @@ import { cn } from '@/lib/utils'
 
 const NAV = [
   { href: '/admin', label: 'Dashboard', icon: LayoutDashboard },
+  { href: '/admin/hero', label: 'Hero Section', icon: Presentation },
   { href: '/admin/companies', label: 'Companies', icon: Building2 },
   { href: '/admin/media', label: 'Image Manager', icon: Images },
   { href: '/admin/content', label: 'Website Content', icon: FileText },
