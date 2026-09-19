@@ -12,7 +12,7 @@ import News from '@/components/site/news'
 import Careers from '@/components/site/careers'
 import Contact from '@/components/site/contact'
 import Footer from '@/components/site/footer'
-import { Preloader, ScrollProgress, LuxuryCursor } from '@/components/site/chrome'
+import { Preloader, ScrollProgress } from '@/components/site/chrome'
 import { COMPANIES, NEWS, POSITIONS, LEADERSHIP } from '@/lib/site-data'
 import { allDefaults, DEFAULT_SETTINGS } from '@/lib/content-schema'
 
@@ -81,7 +81,6 @@ const App = () => {
     <main className="relative min-h-screen bg-white antialiased dark:bg-navy">
       <Preloader />
       <ScrollProgress />
-      <LuxuryCursor />
       <Navbar />
       <Hero content={c.home} slides={data.heroSlides} />
       <Heritage content={c.about} />

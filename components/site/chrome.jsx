@@ -59,39 +59,3 @@ export function ScrollProgress() {
     />
   )
 }
-
-/* Premium cursor (desktop only) */
-export function LuxuryCursor() {
-  const [pos, setPos] = useState({ x: -100, y: -100 })
-  const [active, setActive] = useState(false)
-  const [enabled, setEnabled] = useState(false)
-
-  useEffect(() => {
-    if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return
-    setEnabled(true)
-    const move = (e) => {
-      setPos({ x: e.clientX, y: e.clientY })
-      const el = e.target
-      setActive(!!(el && el.closest && el.closest('a,button,[data-cursor]')))
-    }
-    window.addEventListener('mousemove', move)
-    return () => window.removeEventListener('mousemove', move)
-  }, [])
-
-  if (!enabled) return null
-
-  return (
-    <>
-      <motion.div
-        className="pointer-events-none fixed z-[190] hidden rounded-full border border-gold/70 lg:block"
-        animate={{ x: pos.x - (active ? 24 : 14), y: pos.y - (active ? 24 : 14), width: active ? 48 : 28, height: active ? 48 : 28, opacity: active ? 1 : 0.55 }}
-        transition={{ type: 'spring', stiffness: 350, damping: 28, mass: 0.4 }}
-      />
-      <motion.div
-        className="pointer-events-none fixed z-[190] hidden h-1.5 w-1.5 rounded-full bg-gold lg:block"
-        animate={{ x: pos.x - 3, y: pos.y - 3 }}
-        transition={{ type: 'spring', stiffness: 900, damping: 40, mass: 0.2 }}
-      />
-    </>
-  )
-}
