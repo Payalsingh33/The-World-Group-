@@ -14,7 +14,7 @@ function Portrait({ image, name, title, badge, badgeLabel, align = 'left' }) {
           src={image}
           alt={name}
           loading="lazy"
-          className="h-[480px] w-full object-cover object-top grayscale-[25%] transition-all duration-[1200ms] hover:grayscale-0"
+          className="h-[480px] w-full object-cover object-top grayscale-[12%] transition-all duration-[1200ms] hover:grayscale-0"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-navy/80 via-transparent to-transparent" />
         <div className="absolute bottom-6 left-6 right-6">
