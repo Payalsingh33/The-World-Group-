@@ -5,20 +5,14 @@ import { motion } from 'framer-motion'
 import {
   ArrowUpRight,
   MapPin,
-  GraduationCap,
-  Heart,
-  TrendingUp,
-  ShieldCheck,
   Quote,
   Paperclip,
   Loader2,
   Check,
 } from 'lucide-react'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
-import { POSITIONS, EMPLOYEE_STORIES, BENEFITS, IMAGES } from '@/lib/site-data'
+import { POSITIONS, EMPLOYEE_STORIES, IMAGES } from '@/lib/site-data'
 import { SectionHeading, Reveal, Stagger, staggerItem, GoldButton, Eyebrow } from './primitives'
-
-const ICONS = { GraduationCap, Heart, TrendingUp, ShieldCheck }
 
 function ApplyDialog({ job, onClose }) {
   const [form, setForm] = useState({ name: '', email: '', note: '' })
@@ -132,7 +126,7 @@ export default function Careers({ positions = POSITIONS }) {
               Work that outlives <span className="italic text-royal dark:text-gold">your résumé.</span>
             </>
           }
-          lead="128,000 colleagues across 112 nationalities. We hire for judgement, we develop for decades, and we promote from within."
+          lead="We hire for judgement, we develop for decades, and we promote from within."
         />
 
         {/* Employee stories */}
@@ -160,27 +154,9 @@ export default function Careers({ positions = POSITIONS }) {
           ))}
         </Stagger>
 
-        {/* Benefits + positions */}
-        <div className="mt-8 grid gap-7 lg:grid-cols-12">
-          <Reveal className="lg:col-span-5">
-            <div className="grid h-full gap-5 sm:grid-cols-2">
-              {BENEFITS.map((b) => {
-                const Icon = ICONS[b.icon] || Heart
-                return (
-                  <div
-                    key={b.title}
-                    className="group rounded-[22px] border border-navy/8 bg-white p-6 transition-all duration-500 hover:-translate-y-1 hover:border-gold/40 dark:border-white/10 dark:bg-white/[0.03]"
-                  >
-                    <Icon className="h-5 w-5 text-gold" strokeWidth={1.7} />
-                    <div className="mt-4 text-[14px] font-semibold text-navy dark:text-white">{b.title}</div>
-                    <div className="mt-2 text-[12.5px] leading-relaxed text-navy/55 dark:text-white/55">{b.body}</div>
-                  </div>
-                )
-              })}
-            </div>
-          </Reveal>
-
-          <Reveal delay={0.1} className="lg:col-span-7">
+        {/* Open positions */}
+        <div className="mt-8">
+          <Reveal delay={0.1}>
             <div className="overflow-hidden rounded-[24px] border border-navy/8 bg-white dark:border-white/10 dark:bg-white/[0.03]">
               <div className="flex items-center justify-between border-b border-navy/8 px-7 py-5 dark:border-white/10">
                 <div className="text-[11px] font-semibold uppercase tracking-[0.24em] text-royal dark:text-gold">

@@ -1,13 +1,26 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { motion } from 'framer-motion'
-import { ArrowUpRight, Mountain, Building2, Hotel, Briefcase, Wind, Home, Cpu, HeartPulse } from 'lucide-react'
+import {
+  ArrowUpRight,
+  Mountain,
+  Building2,
+  Hotel,
+  Briefcase,
+  Wind,
+  Home,
+  Cpu,
+  HeartPulse,
+  Wheat,
+  Truck,
+} from 'lucide-react'
 import { COMPANIES } from '@/lib/site-data'
 import { SectionHeading, Stagger, staggerItem, GhostButton } from './primitives'
 import { cn } from '@/lib/utils'
 
-const ICONS = { Mountain, Building2, Hotel, Briefcase, Wind, Home, Cpu, HeartPulse }
+const ICONS = { Mountain, Building2, Hotel, Briefcase, Wind, Home, Cpu, HeartPulse, Wheat, Truck }
 
 export default function Portfolio({ companies = COMPANIES }) {
   const list = companies?.length ? companies : COMPANIES
@@ -31,7 +44,7 @@ export default function Portfolio({ companies = COMPANIES }) {
                 <span className="italic text-royal dark:text-gold">outlast cycles.</span>
               </>
             }
-            lead="Eight operating companies, each a leader in its industry, each governed to the same uncompromising standard."
+            lead="Ten operating companies, each a leader in its industry, each governed to the same uncompromising standard. Select any company to open its page."
             className="max-w-2xl"
           />
           <div className="shrink-0">
@@ -71,6 +84,7 @@ export default function Portfolio({ companies = COMPANIES }) {
                 transition={{ type: 'spring', stiffness: 260, damping: 24 }}
                 className="group relative overflow-hidden rounded-[24px] border border-navy/8 bg-white shadow-[0_2px_10px_-6px_rgba(8,27,51,0.2)] transition-shadow duration-500 hover:shadow-[0_40px_70px_-40px_rgba(8,27,51,0.6)] dark:border-white/10 dark:bg-white/[0.03]"
               >
+                <Link href={`/companies/${c.slug || c.id}`} className="block" aria-label={`Open ${c.name} page`}>
                 <div className="relative h-52 overflow-hidden">
                   <img
                     src={c.image}
@@ -102,7 +116,11 @@ export default function Portfolio({ companies = COMPANIES }) {
                       <ArrowUpRight className="h-4 w-4" />
                     </span>
                   </div>
+                  <div className="mt-4 text-[10.5px] font-semibold uppercase tracking-[0.18em] text-royal opacity-0 transition-opacity duration-500 group-hover:opacity-100 dark:text-gold">
+                    View company page
+                  </div>
                 </div>
+                </Link>
               </motion.article>
             )
           })}

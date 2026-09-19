@@ -12,11 +12,6 @@ export default function Hero({ content, slides: cmsSlides }) {
   const headline = c.heroHeadline || 'Building a world that'
   const highlight = c.heroHighlight || 'lasts.'
   const words = [...headline.split(' '), highlight]
-  const stats = [
-    { value: c.statRevenue || '$46B', label: c.statRevenueLabel || 'Group revenue' },
-    { value: c.statCountries || '34', label: c.statCountriesLabel || 'Countries' },
-    { value: c.statVerticals || '8', label: c.statVerticalsLabel || 'Business verticals' },
-  ]
   const [i, setI] = useState(0)
 
   useEffect(() => {
@@ -109,29 +104,13 @@ export default function Hero({ content, slides: cmsSlides }) {
           </Magnetic>
         </motion.div>
 
-        {/* Floating statistics + featured company */}
-        <div className="mt-16 grid gap-6 lg:mt-24 lg:grid-cols-12 lg:items-end">
-          <motion.div
-            initial={{ opacity: 0, y: 26 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 2.9, duration: 0.9 }}
-            className="lg:col-span-7"
-          >
-            <div className="grid grid-cols-3 divide-x divide-white/10 overflow-hidden rounded-3xl border border-white/12 bg-white/[0.06] backdrop-blur-xl">
-              {stats.map((s) => (
-                <div key={s.label} className="px-5 py-6 text-center sm:px-8">
-                  <div className="font-display text-[clamp(1.5rem,3vw,2.1rem)] font-semibold text-white">{s.value}</div>
-                  <div className="mt-1.5 text-[10px] uppercase tracking-[0.2em] text-white/50">{s.label}</div>
-                </div>
-              ))}
-            </div>
-          </motion.div>
-
+        {/* Featured company */}
+        <div className="mt-16 lg:mt-24">
           <motion.div
             initial={{ opacity: 0, y: 26 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 3.05, duration: 0.9 }}
-            className="lg:col-span-5"
+            className="max-w-md"
           >
             <div className="rounded-3xl border border-white/12 bg-gradient-to-br from-white/[0.09] to-white/[0.02] p-6 backdrop-blur-xl">
               <div className="text-[10px] uppercase tracking-[0.28em] text-gold">Featured company</div>

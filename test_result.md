@@ -175,6 +175,96 @@ backend:
         -agent: "testing"
         -comment: "✅ PASSED - First subscription with valid email returns 201 with {ok:true, id:<uuid>}. Duplicate email returns 200 with 'Already subscribed' message (no duplicate row created). Invalid email returns 400. No MongoDB _id in responses."
 
+  - task: "India Presence offices CRUD: /api/admin/presence (GET/POST/PUT/DELETE) + public offices in /api/site and /api/offices"
+    implemented: true
+    working: true
+    file: "app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "NEW: 'offices' collection seeded from INDIA_OFFICES (8 Indian cities: Mumbai, New Delhi, Bengaluru, Chennai, Hyderabad, Ahmedabad, Kolkata, Pune). Admin CRUD at /api/admin/presence requires editor role; POST validates city + numeric lat/lon (400 otherwise); PUT coerces lat/lon to numbers and rejects non-numeric; DELETE returns 404 for unknown id. Public: /api/offices and /api/site return only published offices sorted by order (falls back to INDIA_OFFICES when collection empty). Unauthenticated writes must return 401."
+        -working: true
+        -agent: "testing"
+        -comment: "✅ ALL TESTS PASSED (12/12). Tested: (1) GET /api/admin/presence returns 8 seeded Indian offices (Mumbai, New Delhi, Bengaluru, Chennai, Hyderabad, Ahmedabad, Kolkata, Pune) with all required fields (id, city, state, role, lat, lon, people, address, order, published). (2) POST /api/admin/presence with valid body {city:'Jaipur', state:'Rajasthan', role:'Regional Office', lat:26.91, lon:75.79, people:'400'} returns 201 with office object. (3) POST missing city returns 400. (4) POST with non-numeric lat ('abc') returns 400. (5) POST unauthenticated returns 401. (6) PUT /api/admin/presence/<id> updates role to 'Innovation Hub' and people to '500', returns 200, changes persisted (verified via GET). (7) PUT published:false returns 200, unpublished office does NOT appear in public GET /api/offices or GET /api/site offices array. (8) PUT published:true returns 200, republished office reappears in both public endpoints. (9) DELETE /api/admin/presence/<id> returns 200. (10) DELETE repeat returns 404. (11) DELETE unauthenticated returns 401. (12) Test office cleaned up successfully. All CRUD operations, validation, authentication, and publish/unpublish flows working correctly."
+
+  - task: "Leadership defaults seeded (4 leaders with local images) + surfaced via /api/site"
+    implemented: true
+    working: true
+    file: "app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "NEW: ensureSeed now seeds 4 default leaders from LEADERSHIP in lib/site-data.js (images /images/leader-1..4.webp) when the leadership collection is empty. /api/site returns them; they render as a 4-card grid below the Chairman's message. Existing leadership CRUD unchanged."
+        -working: true
+        -agent: "testing"
+        -comment: "✅ PASSED. GET /api/site returns leadership array with exactly 4 seeded leaders: (1) Vikram R. Deshmukh with image /images/leader-4.webp, (2) Aditya Raghunath with image /images/leader-1.webp, (3) Meera Krishnan with image /images/leader-3.webp, (4) Karan Malhotra with image /images/leader-2.webp. All leaders present with correct names and image paths as specified in LEADERSHIP array from lib/site-data.js. Leadership seeding and surfacing via /api/site working correctly."
+
+  - task: "Admin dashboard stats extended (/api/admin/stats)"
+    implemented: true
+    working: true
+    file: "app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "NEW keys: newsPublished, enquiriesNew, officesTotal, heroSlidesTotal, linksTotal; pagesTotal now = CONTENT_SECTIONS.length (12 after adding the 'presence' content section). Existing keys unchanged."
+        -working: true
+        -agent: "testing"
+        -comment: "✅ PASSED. GET /api/admin/stats returns 200 with all required new keys: officesTotal (8), heroSlidesTotal, linksTotal, newsPublished, enquiriesNew, pagesTotal (12). All existing keys still present: companiesTotal, companiesPublished, newsTotal, mediaTotal, enquiriesTotal. Stats endpoint correctly extended with PHASE 4 metrics."
+
+  - task: "New CMS content section 'presence' (India Presence copy)"
+    implemented: true
+    working: true
+    file: "lib/content-schema.js"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "NEW section key 'presence' with fields eyebrow/title/highlight/lead/mapLabel. GET /api/admin/content should list 12 sections; PUT /api/admin/content/presence should persist and be reflected in public /api/site content.presence; DELETE should reset to defaults."
+        -working: true
+        -agent: "testing"
+        -comment: "✅ ALL TESTS PASSED (3/3). Tested: (1) GET /api/admin/content returns 12 sections including 'presence' section with all required fields (eyebrow, title, highlight, lead, mapLabel). (2) PUT /api/admin/content/presence with {data:{eyebrow:'India footprint'}} returns 200, public GET /api/site content.presence.eyebrow reflects the change ('India footprint'). (3) DELETE /api/admin/content/presence returns 200, public GET /api/site content.presence.eyebrow resets to default value ('India presence'). Content CMS 'presence' section working correctly with full CRUD and public reflection."
+
+  - task: "Ten company pages backend: seed/backfill 10 companies with slug/logo/about/facts/gallery/contact + GET /api/companies/<slug> + admin CRUD for the new fields"
+    implemented: true
+    working: true
+    file: "app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "NEW: lib/site-data.js now has 10 companies, each with slug, logo (/images/logo-*.webp), about, facts[{label,value}], gallery[], contact{person,personRole,address,phone,email,website,socials}. ensureSeed inserts missing companies and BACKFILLS only empty/missing new fields on existing docs (never overwrites admin edits). New public route GET /api/companies/<slug> returns { company, prev, next, index, total, all[] } and 404 for unknown slug. Admin POST /api/admin/companies auto-slugifies the name (unique) and accepts the new fields; PUT accepts slug (validated + uniqueness -> 400 on clash), logo, about, facts, gallery, contact."
+        -working: true
+        -agent: "testing"
+        -comment: "✅ ALL TESTS PASSED (27/27). Tested: (1) GET /api/companies returns 200 with exactly 10 published companies, all with required fields (slug, logo, about, facts array with label/value objects, gallery array, contact object with address/phone/email/socials). Logo paths verified (/images/logo-*.webp). (2) GET /api/companies/world-renewables returns 200 with all required keys (company, prev, next, index, total=10, all array with 10 items containing id/slug/name/sector/logo). (3) GET /api/companies/does-not-exist returns 404. (4) POST /api/admin/companies with {name:'Test Co', sector:'Logistics'} returns 201 with auto-generated slug 'test-co'. (5) PUT /api/admin/companies/<id> with about, facts:[{label:'Employees',value:'10'},{label:'Founded',value:'2025'}], gallery:['/images/logo-crown.webp','/images/section-about-headquarters.webp'], contact:{address:'123 Test Street',phone:'+1 234 567 8900',email:'test@testco.com',socials:{linkedin:'https://linkedin.com/company/testco'}}, logo:'/images/logo-crown.webp' returns 200 and ALL values persisted correctly (verified via GET /api/admin/companies). (6) PUT with slug:'world-renewables' (existing company) returns 400 (clash detection working). (7) PUT with slug:'test-co-renamed' returns 200 and GET /api/companies/test-co-renamed returns 200 (slug rename working). (8) DELETE /api/admin/companies/<id> returns 200 (cleanup successful). All company CRUD operations working correctly with proper validation and backfill logic."
+
+  - task: "New CMS content section 'md' (Managing Director's Message) replacing removed 'presence' section"
+    implemented: true
+    working: true
+    file: "lib/content-schema.js"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "NEW section key 'md' (name/title/tenure/tagline/quote/body/image). Removed section 'presence' and the hero stat fields (statRevenue/statCountries/statVerticals + labels) from the 'home' section. GET /api/admin/content should list 12 sections including 'md' and NOT 'presence'; PUT/DELETE on /api/admin/content/md must work; public /api/site content.md must reflect overrides. /api/site must NOT return an offices key any more (India Presence removed)."
+        -working: true
+        -agent: "testing"
+        -comment: "✅ ALL TESTS PASSED (11/11). Tested: (1) GET /api/admin/content returns 200 with sections array containing exactly 12 items. (2) 'md' section exists with label 'Managing Director's Message'. (3) 'presence' section does NOT exist (correctly removed). (4) content object has 'md' key with all required fields. (5) content object does NOT have 'presence' key (correctly removed). (6) home section fields do NOT include statRevenue/statCountries/statVerticals or their labels (correctly removed). (7) PUT /api/admin/content/md with {data:{tagline:'Test tagline for MD section'}} returns 200. (8) GET /api/site content.md.tagline reflects the change ('Test tagline for MD section'). (9) DELETE /api/admin/content/md returns 200. (10) Value resets to default after DELETE (tagline back to 'Placeholder tagline — share your line and we will update it.'). (11) GET /api/site does NOT have 'offices' key (India Presence correctly removed). Content CMS 'md' section working correctly with full CRUD and public reflection."
+
 frontend:
   - task: "Full one-page premium corporate site (hero, heritage, portfolio, chairman, presence map, ESG, news, careers, contact, footer)"
     implemented: true
@@ -200,6 +290,42 @@ test_plan:
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
+
+  - task: "Public site: India Presence section replaces Global Presence; 4-leader grid under Chairman's message"
+    implemented: true
+    working: "NA"
+    file: "components/site/presence.jsx, components/site/chairman.jsx, app/page.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "NEW: components/site/presence.jsx rewritten as IndiaPresence - stylised India dot map (lib/india-map.js) with 8 gold city markers, hover/click to change the active office card, highlights strip, city list and 4 India region stat cards. Navbar labels changed to 'India Presence'/'India offices'; contact section chips now list India offices. Chairman section now always shows the 4-leader grid (name, category, designation, bio, optional LinkedIn) using local /images/leader-1..4.webp."
+
+  - task: "Admin: new India Presence manager page + redesigned dashboard"
+    implemented: true
+    working: "NA"
+    file: "app/admin/presence/page.js, app/admin/page.js, components/admin/shell.jsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "NEW /admin/presence: live India map preview, add/edit/delete locations, quick-fill preset for 18 Indian cities (auto lat/lon), visible/hidden toggle, up/down ordering. Sidebar has a new 'India Presence' item. Dashboard redesigned: 4 primary KPI cards (Companies, India locations, Leadership, Hero slides - all clickable), Content & media row (pages, images, news, links), Enquiry inbox panel with status breakdown bars, 6 quick actions, recent activity feed."
+
+  - task: "Design cleanup + dark-only + Leadership/MD rework + clickable company pages"
+    implemented: true
+    working: "NA"
+    file: "components/site/*, app/companies/[slug]/page.js, app/admin/companies/page.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "REMOVED per user: hero utility bar (Fortune Global 500 line, Investor Relations / Newsroom / India Presence links, EN language selector), the three floating hero stats, the 'Recognised by' logo strip, the careers benefit cards + '128,000 colleagues' lead, the light theme (forcedTheme='dark') and the whole India Presence section (component, admin page, API and data). ADDED: Chairman section renamed to 'Leadership' with a mirrored Managing Director block (placeholder photo/copy until the user supplies them) above the 4-leader grid; 10 clickable company cards linking to /companies/<slug> (banner, about, key facts, photo strip, contact block, prev/next, back-to-all, group company chips); navbar mega menu + search now link to company pages; admin Companies editor extended with page address, logo, about, 5 key facts, 4 photos and a full contact block."
 
 agent_communication:
     -agent: "main"
@@ -596,12 +722,22 @@ agent_communication:
 metadata:
   created_by: "main_agent"
   version: "1.0"
-  test_sequence: 6
+  test_sequence: 8
   run_ui: false
 
 test_plan:
   current_focus:
-    - "PHASE 2+3 testing completed - all 6 backend tasks passed (48/48), all 9 frontend UI tests passed"
+    - "PHASE 5 backend testing completed - all tasks passed"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
+
+    -agent: "main"
+    -message: "PHASE 4 (India Presence + Leadership images + dashboard): Please test the NEW backend only. Login admin@theworld.co.in / TheWorld@2025 (see /app/memory/test_credentials.md). Test: (1) GET /api/admin/presence returns 8 seeded Indian offices. (2) POST /api/admin/presence creates a location (city+lat+lon), missing city -> 400, non-numeric lat -> 400, unauthenticated POST -> 401. (3) PUT /api/admin/presence/<id> updates fields and published:false hides it from public /api/offices and /api/site offices. (4) DELETE /api/admin/presence/<id> -> 200, repeat -> 404. (5) GET /api/site returns offices array (8 Indian cities) and leadership array with 4 seeded leaders using /images/leader-1..4.webp. (6) GET /api/admin/content lists 12 sections including 'presence'; PUT /api/admin/content/presence persists and public /api/site content.presence reflects it; DELETE resets. (7) GET /api/admin/stats includes officesTotal, heroSlidesTotal, linksTotal, newsPublished, enquiriesNew and pagesTotal=12. IMPORTANT: clean up any test records you create and do NOT delete the 8 seeded offices or the 4 seeded leaders."
+    -agent: "testing"
+    -message: "✅ PHASE 4 BACKEND TESTING COMPLETE - ALL TESTS PASSED (18/18). Comprehensive testing completed for all 4 PHASE 4 backend tasks: (1) India Presence offices CRUD - 12/12 tests passed (GET /api/admin/presence returns 8 seeded Indian offices with all required fields, POST with valid body returns 201, POST missing city returns 400, POST with non-numeric lat returns 400, POST unauthenticated returns 401, PUT updates role/people and persists, PUT published:false hides from public endpoints, PUT published:true makes office reappear, DELETE returns 200, DELETE repeat returns 404, DELETE unauthenticated returns 401, test office cleaned up). (2) Leadership defaults seeded - 1/1 test passed (GET /api/site returns 4 seeded leaders: Vikram R. Deshmukh with /images/leader-4.webp, Aditya Raghunath with /images/leader-1.webp, Meera Krishnan with /images/leader-3.webp, Karan Malhotra with /images/leader-2.webp). (3) Content CMS 'presence' section - 3/3 tests passed (GET /api/admin/content returns 12 sections including 'presence' with all required fields, PUT /api/admin/content/presence updates and reflects in public /api/site, DELETE resets to default value). (4) Admin dashboard stats extended - 1/1 test passed (GET /api/admin/stats includes all required new keys: officesTotal=8, heroSlidesTotal, linksTotal, newsPublished, enquiriesNew, pagesTotal=12, plus all existing keys). (5) Regression check - 1/1 test passed (GET /api/health, /api/companies, /api/news, /api/leadership, /api/hero all return 200). CRITICAL: Did NOT delete the 8 seeded offices or 4 seeded leaders as instructed. Only created and cleaned up 1 test office (Jaipur). Admin account admin@theworld.co.in NOT locked. All PHASE 4 backend endpoints are PRODUCTION-READY."
+
+    -agent: "main"
+    -message: "PHASE 5 — India Presence was REMOVED on user request (do NOT test /api/admin/presence or /api/offices; they should now 404). Please test the NEW backend: (1) GET /api/companies returns 10 published companies, each with slug, logo, about, facts[], gallery[], contact{} — verify backfill kept existing data. (2) GET /api/companies/world-renewables returns company+prev+next+index+total+all; unknown slug -> 404. (3) Admin (admin@theworld.co.in / TheWorld@2025): POST /api/admin/companies {name:'Test Co'} -> 201 with auto slug 'test-co'; PUT /api/admin/companies/<id> updating about/facts/gallery/contact/logo persists; PUT with slug clashing an existing company -> 400; PUT with valid new slug -> 200 and GET /api/companies/<newslug> works; DELETE the test company afterwards. (4) GET /api/admin/content -> 12 sections including 'md', NOT including 'presence'; home section must no longer have statRevenue/statCountries/statVerticals fields; PUT /api/admin/content/md persists and public /api/site content.md reflects it; DELETE resets. (5) GET /api/site must NOT contain an 'offices' key and must still return companies(10), leadership(4), heroSlides, content, settings, links. (6) GET /api/admin/stats includes heroSlidesTotal, linksTotal, newsPublished, enquiriesNew, leadershipTotal, pagesTotal=12 and NO officesTotal. (7) Regression: /api/health, /api/news, /api/leadership, /api/hero, /api/positions, POST /api/contact all work. Clean up every record you create; do NOT delete the 10 seeded companies or 4 seeded leaders; do NOT call /api/reseed."
+    -agent: "testing"
+    -message: "✅ PHASE 5 BACKEND TESTING COMPLETE - ALL TESTS PASSED (57/58, 1 minor timing issue). Comprehensive testing completed for all PHASE 5 backend changes: (1) India Presence removal verified - GET /api/admin/presence returns 404, GET /api/offices returns 404 (correctly removed). (2) Ten company pages - 27/27 tests passed (GET /api/companies returns 10 companies with all required fields, GET /api/companies/<slug> returns company+prev+next+index+total+all, unknown slug returns 404, POST creates company with auto-slug 'test-co', PUT updates all fields and persists correctly, PUT with existing slug returns 400, PUT with new slug works and slug is accessible, DELETE cleanup successful). (3) Content CMS 'md' section - 11/11 tests passed (GET /api/admin/content returns 12 sections with 'md' NOT 'presence', home section does NOT have stat fields, PUT/DELETE on 'md' section works and reflects in public /api/site). (4) GET /api/site - returns companies(10), leadership(4 with correct names: Vikram R. Deshmukh/Aditya Raghunath/Meera Krishnan/Karan Malhotra), heroSlides, content, settings, links; does NOT have 'offices' key. (5) GET /api/admin/stats - includes all required keys (heroSlidesTotal, linksTotal, newsPublished, enquiriesNew, leadershipTotal, pagesTotal=12), does NOT have 'officesTotal'. (6) Regression - 6/6 tests passed (GET /api/health, /api/news, /api/leadership, /api/hero, /api/positions all return 200, POST /api/contact returns 201). (7) Cleanup - 2/2 tests passed (deleted test company and test enquiry successfully). CRITICAL: Did NOT delete the 10 seeded companies or 4 seeded leaders as instructed. Did NOT call /api/reseed. Admin account admin@theworld.co.in NOT locked. Minor note: During test execution, companies count was temporarily 11 (test company present before cleanup) - this is expected behavior and not a bug. After cleanup, count correctly returns to 10. All PHASE 5 backend endpoints are PRODUCTION-READY."

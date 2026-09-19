@@ -13,6 +13,7 @@ import {
   Instagram,
   Building2,
   AlertTriangle,
+  ExternalLink,
 } from 'lucide-react'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import ImagePicker from '@/components/admin/image-picker'
@@ -29,6 +30,7 @@ const SECTORS = [
   'Technology',
   'Healthcare',
   'Logistics',
+  'Agri & Foods',
   'Financial Services',
 ]
 
@@ -41,21 +43,61 @@ const ICONS = [
   'Home',
   'Cpu',
   'HeartPulse',
+  'Wheat',
+  'Truck',
 ]
+
+const EMPTY_FACTS = [
+  { label: '', value: '' },
+  { label: '', value: '' },
+  { label: '', value: '' },
+  { label: '', value: '' },
+  { label: '', value: '' },
+]
+
+const EMPTY_CONTACT = {
+  person: '',
+  personRole: '',
+  address: '',
+  phone: '',
+  email: '',
+  website: '',
+  socials: { linkedin: '', twitter: '', instagram: '' },
+}
 
 const BLANK = {
   name: '',
+  slug: '',
   sector: 'Infrastructure',
   icon: 'Building2',
   tagline: '',
   description: '',
+  about: '',
   metric: '',
   founded: new Date().getFullYear(),
   image: '/images/company-infrastructure.webp',
+  logo: '',
+  facts: EMPTY_FACTS,
+  gallery: ['', '', '', ''],
+  contact: EMPTY_CONTACT,
   website: '',
   socials: { linkedin: '', twitter: '', instagram: '' },
   published: true,
 }
+
+// Normalise a company record for the editor form (fixed-length facts + gallery rows)
+const toForm = (c = {}) => ({
+  ...BLANK,
+  ...c,
+  facts: EMPTY_FACTS.map((f, i) => ({ ...f, ...((c.facts || [])[i] || {}) })),
+  gallery: [0, 1, 2, 3].map((i) => (c.gallery || [])[i] || ''),
+  contact: {
+    ...EMPTY_CONTACT,
+    ...(c.contact || {}),
+    socials: { ...EMPTY_CONTACT.socials, ...(c.contact?.socials || {}) },
+  },
+  socials: { ...BLANK.socials, ...(c.socials || {}) },
+})
 
 const Companies = () => {
   const params = useSearchParams()
@@ -77,7 +119,7 @@ const Companies = () => {
   }, [load])
 
   useEffect(() => {
-    if (params.get('new')) setEditing({ ...BLANK })
+    if (params.get('new')) setEditing(toForm())
   }, [params])
 
   const save = async (e) => {
@@ -89,7 +131,11 @@ const Companies = () => {
       const res = await fetch(isNew ? '/api/admin/companies' : `/api/admin/companies/${editing.id}`, {
         method: isNew ? 'POST' : 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(editing),
+        body: JSON.stringify({
+          ...editing,
+          facts: (editing.facts || []).filter((f) => f.label || f.value),
+          gallery: (editing.gallery || []).filter(Boolean),
+        }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data?.error || 'Save failed')
@@ -121,11 +167,36 @@ const Companies = () => {
   const set = (k) => (e) => setEditing((f) => ({ ...f, [k]: e.target.value }))
   const setSocial = (k) => (e) =>
     setEditing((f) => ({ ...f, socials: { ...(f.socials || {}), [k]: e.target.value } }))
+  const setContact = (k) => (e) =>
+    setEditing((f) => ({ ...f, contact: { ...(f.contact || {}), [k]: e.target.value } }))
+  const setContactSocial = (k) => (e) =>
+    setEditing((f) => ({
+      ...f,
+      contact: { ...(f.contact || {}), socials: { ...(f.contact?.socials || {}), [k]: e.target.value } },
+    }))
+  const setFact = (i, k) => (e) =>
+    setEditing((f) => {
+      const facts = [...(f.facts || [])]
+      facts[i] = { ...(facts[i] || {}), [k]: e.target.value }
+      return { ...f, facts }
+    })
+  const setGallery = (i) => (v) =>
+    setEditing((f) => {
+      const gallery = [...(f.gallery || [])]
+      gallery[i] = v
+      return { ...f, gallery }
+    })
+  const Section = ({ title, hint }) => (
+    <div className="lg:col-span-2 mt-2 border-t border-navy/8 pt-5 dark:border-white/10">
+      <div className="text-[10.5px] font-semibold uppercase tracking-[0.2em] text-gold">{title}</div>
+      {hint ? <div className="mt-1.5 text-[12px] text-navy/45 dark:text-white/45">{hint}</div> : null}
+    </div>
+  )
 
   return (
     <>
       <PageHead title="Company Management" subtitle={`${list.length} companies in the group portfolio`}>
-        <Btn onClick={() => setEditing({ ...BLANK })}>
+        <Btn onClick={() => setEditing(toForm())}>
           <Plus className="h-4 w-4" /> Add company
         </Btn>
       </PageHead>
@@ -159,9 +230,22 @@ const Companies = () => {
                       </div>
                     )}
                   </div>
+                  {c.logo ? (
+                    <img src={c.logo} alt="" className="h-11 w-11 shrink-0 rounded-xl object-contain" />
+                  ) : null}
                   <div className="min-w-0">
                     <div className="truncate text-[14px] font-semibold text-navy dark:text-white">{c.name}</div>
                     <div className="truncate text-[12px] text-navy/50 dark:text-white/50">{c.tagline || '—'}</div>
+                    {c.slug ? (
+                      <a
+                        href={`/companies/${c.slug}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-1 inline-flex items-center gap-1 text-[11px] text-royal hover:underline dark:text-gold"
+                      >
+                        <ExternalLink className="h-3 w-3" /> /companies/{c.slug}
+                      </a>
+                    ) : null}
                   </div>
                 </div>
 
@@ -196,7 +280,7 @@ const Companies = () => {
                 <div className="col-span-2 flex items-center justify-end gap-3">
                   <Toggle on={c.published !== false} onClick={() => togglePublish(c)} />
                   <button
-                    onClick={() => setEditing({ ...BLANK, ...c, socials: { ...BLANK.socials, ...(c.socials || {}) } })}
+                    onClick={() => setEditing(toForm(c))}
                     className="grid h-9 w-9 place-items-center rounded-xl border border-navy/12 text-navy/60 transition-colors hover:border-gold hover:text-navy dark:border-white/12 dark:text-white/60"
                   >
                     <Pencil className="h-3.5 w-3.5" />
@@ -263,7 +347,7 @@ const Companies = () => {
                 </select>
               </div>
               <div className="lg:col-span-2">
-                <Label>Company image / logo</Label>
+                <Label>Banner / card photograph</Label>
                 <ImagePicker value={editing.image} onChange={(v) => setEditing((f) => ({ ...f, image: v }))} />
               </div>
               <div className="lg:col-span-2">
@@ -282,6 +366,111 @@ const Companies = () => {
                 <Label>Instagram</Label>
                 <input value={editing.socials?.instagram || ''} onChange={setSocial('instagram')} className={field} />
               </div>
+              <Section title="Company page" hint="These fields build the dedicated page at /companies/<address>." />
+              <div>
+                <Label>Page address (slug)</Label>
+                <input
+                  value={editing.slug || ''}
+                  onChange={set('slug')}
+                  className={field}
+                  placeholder="world-renewables"
+                />
+              </div>
+              <div>
+                <Label>Company logo</Label>
+                <ImagePicker value={editing.logo} onChange={(v) => setEditing((f) => ({ ...f, logo: v }))} />
+              </div>
+              <div className="lg:col-span-2">
+                <Label>About the company (60–120 words)</Label>
+                <textarea rows={5} value={editing.about || ''} onChange={set('about')} className={cn(field, 'resize-none')} />
+              </div>
+
+              <Section title="Key facts strip" hint="Up to five short facts — leave a row blank to skip it." />
+              {(editing.facts || []).map((f, i) => (
+                <div key={i} className="grid grid-cols-5 gap-3 lg:col-span-2">
+                  <input
+                    value={f.label || ''}
+                    onChange={setFact(i, 'label')}
+                    className={cn(field, 'col-span-2')}
+                    placeholder={`Fact ${i + 1} label (e.g. Employees)`}
+                  />
+                  <input
+                    value={f.value || ''}
+                    onChange={setFact(i, 'value')}
+                    className={cn(field, 'col-span-3')}
+                    placeholder="Value (e.g. 6,400)"
+                  />
+                </div>
+              ))}
+
+              <Section title="Photo strip" hint="Two to four photographs shown on the company page." />
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i}>
+                  <Label>Photo {i + 1}</Label>
+                  <ImagePicker value={(editing.gallery || [])[i] || ''} onChange={setGallery(i)} />
+                </div>
+              ))}
+
+              <Section title="Contact block" hint="Shown at the bottom of the company page." />
+              <div>
+                <Label>Contact person</Label>
+                <input value={editing.contact?.person || ''} onChange={setContact('person')} className={field} />
+              </div>
+              <div>
+                <Label>Person’s role</Label>
+                <input value={editing.contact?.personRole || ''} onChange={setContact('personRole')} className={field} />
+              </div>
+              <div className="lg:col-span-2">
+                <Label>Address</Label>
+                <textarea
+                  rows={2}
+                  value={editing.contact?.address || ''}
+                  onChange={setContact('address')}
+                  className={cn(field, 'resize-none')}
+                />
+              </div>
+              <div>
+                <Label>Phone</Label>
+                <input value={editing.contact?.phone || ''} onChange={setContact('phone')} className={field} />
+              </div>
+              <div>
+                <Label>Email</Label>
+                <input value={editing.contact?.email || ''} onChange={setContact('email')} className={field} />
+              </div>
+              <div>
+                <Label>Company website (page)</Label>
+                <input
+                  value={editing.contact?.website || ''}
+                  onChange={setContact('website')}
+                  className={field}
+                  placeholder="https://"
+                />
+              </div>
+              <div>
+                <Label>LinkedIn (page)</Label>
+                <input
+                  value={editing.contact?.socials?.linkedin || ''}
+                  onChange={setContactSocial('linkedin')}
+                  className={field}
+                />
+              </div>
+              <div>
+                <Label>Twitter / X (page)</Label>
+                <input
+                  value={editing.contact?.socials?.twitter || ''}
+                  onChange={setContactSocial('twitter')}
+                  className={field}
+                />
+              </div>
+              <div>
+                <Label>Instagram (page)</Label>
+                <input
+                  value={editing.contact?.socials?.instagram || ''}
+                  onChange={setContactSocial('instagram')}
+                  className={field}
+                />
+              </div>
+
               <div className="flex items-end">
                 <Toggle
                   on={editing.published !== false}

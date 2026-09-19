@@ -7,14 +7,13 @@ import Heritage from '@/components/site/heritage'
 import Purpose from '@/components/site/purpose'
 import Portfolio from '@/components/site/portfolio'
 import Chairman from '@/components/site/chairman'
-import GlobalPresence from '@/components/site/presence'
 import Sustainability from '@/components/site/sustainability'
 import News from '@/components/site/news'
 import Careers from '@/components/site/careers'
 import Contact from '@/components/site/contact'
 import Footer from '@/components/site/footer'
 import { Preloader, ScrollProgress, LuxuryCursor } from '@/components/site/chrome'
-import { COMPANIES, NEWS, POSITIONS } from '@/lib/site-data'
+import { COMPANIES, NEWS, POSITIONS, LEADERSHIP } from '@/lib/site-data'
 import { allDefaults, DEFAULT_SETTINGS } from '@/lib/content-schema'
 
 const App = () => {
@@ -24,7 +23,7 @@ const App = () => {
     positions: POSITIONS,
     content: allDefaults(),
     settings: DEFAULT_SETTINGS,
-    leadership: [],
+    leadership: LEADERSHIP,
     links: [],
     heroSlides: [],
   })
@@ -41,7 +40,7 @@ const App = () => {
           positions: d?.positions?.length ? d.positions : prev.positions,
           content: { ...prev.content, ...(d.content || {}) },
           settings: { ...prev.settings, ...(d.settings || {}) },
-          leadership: d.leadership || [],
+          leadership: d?.leadership?.length ? d.leadership : prev.leadership,
           links: d.links || [],
           heroSlides: d.heroSlides || [],
         }))
@@ -88,8 +87,7 @@ const App = () => {
       <Heritage content={c.about} />
       <Purpose vision={c.vision} mission={c.mission} values={c.values} history={c.history} />
       <Portfolio companies={data.companies} />
-      <Chairman content={c.chairman} leadership={data.leadership} />
-      <GlobalPresence />
+      <Chairman content={c.chairman} md={c.md} leadership={data.leadership} />
       <Sustainability />
       <News news={data.news} />
       <Careers positions={data.positions} />

@@ -8,8 +8,6 @@ import { Counter, Reveal, SectionHeading, Eyebrow } from './primitives'
 
 const ICONS = { years: Award, countries: Globe2, people: Users, projects: Building }
 
-const LOGOS = ['FORTUNE 500', 'S&P GLOBAL', 'MSCI AAA', 'DOW JONES INDEX', 'FTSE4GOOD', 'CDP A-LIST']
-
 export default function Heritage({ content }) {
   const c = content || {}
   const ref = useRef(null)
@@ -19,23 +17,6 @@ export default function Heritage({ content }) {
   return (
     <section id="about" className="relative bg-white py-24 dark:bg-navy lg:py-32">
       <div className="mx-auto max-w-[1400px] px-6">
-        {/* Trusted by strip */}
-        <Reveal>
-          <div className="mb-20 border-y border-navy/10 py-7 dark:border-white/10">
-            <div className="flex flex-wrap items-center justify-center gap-x-12 gap-y-4">
-              <span className="text-[10px] font-semibold uppercase tracking-[0.28em] text-gold">Recognised by</span>
-              {LOGOS.map((l) => (
-                <span
-                  key={l}
-                  className="text-[12px] font-semibold uppercase tracking-[0.22em] text-navy/35 transition-colors duration-300 hover:text-navy/70 dark:text-white/30 dark:hover:text-white/70"
-                >
-                  {l}
-                </span>
-              ))}
-            </div>
-          </div>
-        </Reveal>
-
         <div className="grid gap-16 lg:grid-cols-12">
           <div className="lg:col-span-6">
             <SectionHeading

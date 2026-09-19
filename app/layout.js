@@ -9,7 +9,7 @@ export const metadata = {
     template: '%s | The World Group',
   },
   description:
-    'The World Group is a multinational conglomerate operating eight industry-leading companies across mining, infrastructure, hospitality, consultancy, renewable energy, real estate, technology and healthcare in 34 countries.',
+    'The World Group is a multinational conglomerate operating ten industry-leading companies across mining, infrastructure, hospitality, consultancy, renewable energy, real estate, technology, healthcare, agri-foods and logistics.',
   keywords: [
     'The World Group',
     'multinational conglomerate',
@@ -23,7 +23,7 @@ export const metadata = {
   openGraph: {
     title: 'The World Group | Building a world that lasts',
     description:
-      'Eight industries, thirty-four countries, one enduring standard. $46B group revenue, 128,000 colleagues.',
+      'Ten companies, one enduring standard. Building institutions that endure since 1978.',
     type: 'website',
     siteName: 'The World Group',
   },
@@ -57,7 +57,7 @@ export default function RootLayout({ children }) {
               name: 'The World Group',
               foundingDate: '1978',
               description:
-                'A multinational conglomerate operating eight industry-leading companies across 34 countries.',
+                'A multinational conglomerate operating ten industry-leading companies.',
               address: {
                 '@type': 'PostalAddress',
                 streetAddress: '1 Sovereign Court, Mayfair',

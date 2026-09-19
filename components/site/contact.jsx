@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { Mail, Phone, MapPin, Send, Check, Linkedin, Twitter, Youtube, Instagram, Loader2 } from 'lucide-react'
-import { SITE, OFFICES } from '@/lib/site-data'
+import { SITE } from '@/lib/site-data'
 import { SectionHeading, Reveal, Eyebrow } from './primitives'
 
 const SUBJECTS = ['General enquiry', 'Investor relations', 'Partnership', 'Media & press', 'Careers']
@@ -203,23 +203,6 @@ export default function Contact({ content, settings }) {
               </div>
             </Reveal>
 
-            <Reveal delay={0.18}>
-              <div className="rounded-[26px] border border-navy/8 bg-ivory p-6 dark:border-white/10 dark:bg-white/[0.04]">
-                <div className="text-[11px] font-semibold uppercase tracking-[0.2em] text-royal dark:text-gold">
-                  Regional offices
-                </div>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  {OFFICES.map((o) => (
-                    <span
-                      key={o.id}
-                      className="rounded-full border border-navy/10 bg-white px-3 py-1.5 text-[11.5px] text-navy/60 dark:border-white/12 dark:bg-white/[0.05] dark:text-white/60"
-                    >
-                      {o.city}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </Reveal>
           </div>
         </div>
       </div>

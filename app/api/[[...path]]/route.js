@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { MongoClient, GridFSBucket, ObjectId } from 'mongodb'
 import { v4 as uuidv4 } from 'uuid'
-import { COMPANIES, NEWS, POSITIONS, STATS, OFFICES, HERO_SLIDES } from '@/lib/site-data'
+import { COMPANIES, NEWS, POSITIONS, STATS, HERO_SLIDES, LEADERSHIP } from '@/lib/site-data'
 import {
   CONTENT_SECTIONS,
   DEFAULT_SETTINGS,
@@ -61,19 +61,30 @@ const json = (data, status = 200) => NextResponse.json(data, { status })
 
 /* ------------------------------ seed on demand ------------------------------ */
 async function ensureSeed(db) {
+  // Companies: insert missing seeds and backfill any fields added after the first seed
   const companies = db.collection('companies')
-  if ((await companies.countDocuments()) === 0) {
-    await companies.insertMany(
-      COMPANIES.map((c, i) => ({
-        ...c,
+  for (let i = 0; i < COMPANIES.length; i++) {
+    const seed = COMPANIES[i]
+    const existing = await companies.findOne({ id: seed.id })
+    if (!existing) {
+      await companies.insertOne({
+        ...seed,
         order: i,
         published: true,
         active: true,
-        website: '',
-        socials: { linkedin: '', twitter: '', instagram: '' },
+        website: seed.contact?.website || '',
+        socials: { ...(seed.contact?.socials || { linkedin: '', twitter: '', instagram: '' }) },
         createdAt: new Date(),
-      }))
-    )
+      })
+      continue
+    }
+    const patch = {}
+    for (const k of ['slug', 'logo', 'about', 'facts', 'gallery', 'contact']) {
+      const v = existing[k]
+      const empty = v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0)
+      if (empty) patch[k] = seed[k]
+    }
+    if (Object.keys(patch).length) await companies.updateOne({ id: seed.id }, { $set: patch })
   }
   const news = db.collection('news')
   if ((await news.countDocuments()) === 0) {
@@ -94,6 +105,12 @@ async function ensureSeed(db) {
       }))
     )
   }
+  const leadership = db.collection('leadership')
+  if ((await leadership.countDocuments()) === 0) {
+    await leadership.insertMany(
+      LEADERSHIP.map((l, i) => ({ ...l, order: i, published: true, createdAt: new Date() }))
+    )
+  }
   const positions = db.collection('positions')
   if ((await positions.countDocuments()) === 0) {
     await positions.insertMany(POSITIONS.map((p) => ({ ...p, createdAt: new Date() })))
@@ -101,6 +118,25 @@ async function ensureSeed(db) {
 }
 
 const clean = (docs) => docs.map(({ _id, ...rest }) => rest)
+
+const slugify = (v) =>
+  String(v || '')
+    .toLowerCase()
+    .trim()
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80)
+
+const EMPTY_CONTACT = {
+  person: '',
+  personRole: '',
+  address: '',
+  phone: '',
+  email: '',
+  website: '',
+  socials: { linkedin: '', twitter: '', instagram: '' },
+}
 
 /* ------------------------------ media storage ------------------------------ */
 /* Files are stored in MongoDB GridFS (no external provider / credentials needed).
@@ -187,15 +223,32 @@ export async function GET(request, ctx) {
       await ensureSeed(db)
 
       if (path === 'admin/stats') {
-        const [companies, published, news, media, enquiries, applications, subscribers, leadership] = await Promise.all([
+        const [
+          companies,
+          published,
+          news,
+          newsPublished,
+          media,
+          enquiries,
+          newEnquiries,
+          applications,
+          subscribers,
+          leadershipCount,
+          heroSlides,
+          links,
+        ] = await Promise.all([
           db.collection('companies').countDocuments(),
           db.collection('companies').countDocuments({ published: { $ne: false } }),
           db.collection('news').countDocuments(),
+          db.collection('news').countDocuments({ published: { $ne: false } }),
           db.collection('media').countDocuments(),
           db.collection('enquiries').countDocuments(),
+          db.collection('enquiries').countDocuments({ status: 'new' }),
           db.collection('applications').countDocuments(),
           db.collection('subscribers').countDocuments(),
           db.collection('leadership').countDocuments(),
+          db.collection('hero_slides').countDocuments(),
+          db.collection('links').countDocuments(),
         ])
         const byStatus = await db
           .collection('enquiries')
@@ -208,12 +261,16 @@ export async function GET(request, ctx) {
             companiesPublished: published,
             companiesUnpublished: companies - published,
             newsTotal: news,
+            newsPublished,
             mediaTotal: media,
             enquiriesTotal: enquiries,
+            enquiriesNew: newEnquiries,
             applicationsTotal: applications,
             subscribersTotal: subscribers,
-            leadershipTotal: leadership,
-            pagesTotal: 12,
+            leadershipTotal: leadershipCount,
+            heroSlidesTotal: heroSlides,
+            linksTotal: links,
+            pagesTotal: CONTENT_SECTIONS.length,
             enquiriesByStatus: byStatus.reduce((a, r) => ({ ...a, [r._id || 'new']: r.n }), {}),
           },
           activity: clean(activity),
@@ -335,7 +392,6 @@ export async function GET(request, ctx) {
         news: clean(news),
         positions: clean(positions),
         stats: STATS,
-        offices: OFFICES,
         content,
         settings,
         leadership: clean(leadership),
@@ -347,6 +403,23 @@ export async function GET(request, ctx) {
     if (path === 'companies') {
       const docs = await db.collection('companies').find({ published: { $ne: false } }).sort({ order: 1 }).toArray()
       return json({ companies: clean(docs) })
+    }
+
+    if (path.startsWith('companies/')) {
+      const slug = path.replace('companies/', '')
+      const docs = await db.collection('companies').find({ published: { $ne: false } }).sort({ order: 1 }).toArray()
+      const list = clean(docs)
+      const idx = list.findIndex((c) => c.slug === slug || c.id === slug)
+      if (idx === -1) return json({ error: 'Company not found' }, 404)
+      const n = list.length
+      return json({
+        company: list[idx],
+        prev: n > 1 ? list[(idx - 1 + n) % n] : null,
+        next: n > 1 ? list[(idx + 1) % n] : null,
+        index: idx,
+        total: n,
+        all: list.map((c) => ({ id: c.id, slug: c.slug, name: c.name, sector: c.sector, logo: c.logo })),
+      })
     }
 
     if (path === 'news') {
@@ -457,16 +530,25 @@ export async function POST(request, ctx) {
       const me = await requireUser(db, tokenOf(request), 'editor')
       if (!body.name) throw httpError(400, 'Company name is required')
       const count = await db.collection('companies').countDocuments()
+      let slug = slugify(body.slug || body.name)
+      if (!slug) slug = `company-${count + 1}`
+      if (await db.collection('companies').findOne({ slug })) slug = `${slug}-${count + 1}`
       const doc = {
         id: uuidv4(),
+        slug,
         name: body.name,
         sector: body.sector || 'General',
         icon: body.icon || 'Building2',
         tagline: body.tagline || '',
         description: body.description || '',
+        about: body.about || '',
         metric: body.metric || '',
         founded: Number(body.founded) || new Date().getFullYear(),
         image: body.image || '/images/company-infrastructure.webp',
+        logo: body.logo || '',
+        facts: Array.isArray(body.facts) ? body.facts : [],
+        gallery: Array.isArray(body.gallery) ? body.gallery.filter(Boolean) : [],
+        contact: { ...EMPTY_CONTACT, ...(body.contact || {}), socials: { ...EMPTY_CONTACT.socials, ...(body.contact?.socials || {}) } },
         website: body.website || '',
         socials: body.socials || { linkedin: '', twitter: '', instagram: '' },
         published: body.published !== false,
@@ -887,9 +969,14 @@ export async function PUT(request, ctx) {
         'icon',
         'tagline',
         'description',
+        'about',
         'metric',
         'founded',
         'image',
+        'logo',
+        'facts',
+        'gallery',
+        'contact',
         'website',
         'socials',
         'published',
@@ -897,6 +984,21 @@ export async function PUT(request, ctx) {
       ]
       const $set = { updatedAt: new Date() }
       for (const k of allowed) if (k in body) $set[k] = k === 'founded' ? Number(body[k]) : body[k]
+      if ('slug' in body) {
+        const nextSlug = slugify(body.slug)
+        if (!nextSlug) throw httpError(400, 'Invalid page address (slug)')
+        const clash = await db.collection('companies').findOne({ slug: nextSlug, id: { $ne: id } })
+        if (clash) throw httpError(400, 'That page address is already used by another company')
+        $set.slug = nextSlug
+      }
+      if (Array.isArray($set.gallery)) $set.gallery = $set.gallery.filter(Boolean)
+      if ($set.contact) {
+        $set.contact = {
+          ...EMPTY_CONTACT,
+          ...$set.contact,
+          socials: { ...EMPTY_CONTACT.socials, ...($set.contact.socials || {}) },
+        }
+      }
       const res = await db.collection('companies').updateOne({ id }, { $set })
       if (!res.matchedCount) throw httpError(404, 'Company not found')
       const doc = await db.collection('companies').findOne({ id })
